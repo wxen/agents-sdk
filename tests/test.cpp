@@ -295,7 +295,72 @@ static void output_constraints() {
     error(q, "type");
 }
 
+static void keyed_recall() {
+    const auto rows = J::parse(R"([
+        {"id":"wrong","text":"Shelf RX-4540 label oak","tags":["shelf"]},
+        {"id":"embedded","text":"S_RX-454 label pine"},
+        {"id":"new","text":"版番号rx-454の棚札は桃色。"},
+        {"id":"foreign","scope":"outside","text":"RX-454 label private","pinned":true}
+    ])");
+    J q{{"op","retrieve"},{"query","Shelf label RX-454?"},{"memories",rows}};
+    for (const auto *mode : {"balanced","precise"}) {
+        q["memory_mode"] = mode;
+        CHECK(call(q)["used_memories"] == J::array({"new"}));
+        q["query"] = "Shelf label RX-45?";
+        CHECK(call(q)["used_memories"].empty());
+        q["query"] = "Shelf label RX-454?";
+    }
+    q["memory_mode"] = "broad";
+    q["query"] = "Shelf label RX-455?";
+    CHECK(!call(q)["used_memories"].empty());
+    const auto keys = call({{"op","topic"},{"query","alpha amber art blue book box east guide home item "
+                                                "ink key light map night red west NE4-77 ZX_19"}})["keywords"];
+    CHECK(keys.size() == 12 && keys.at(0) == "ne4-77" && keys.at(1) == "zx_19");
+    q = {{"op","retrieve"},{"query","请对比 NE4-77 和 ZX_19 的颜色。"},
+         {"memories",J::parse(R"([
+            {"id":"a","title":"ZX_197","text":"红色"},
+            {"id":"b","title":"ZX_19","text":"红色"},
+            {"id":"c","tags":["ne4-77"],"text":"蓝色"}
+         ])")}};
+    CHECK(call(q)["records"].size() == 2);
+    q["query"] = "Shelf label and ink for STAG82";
+    q["memories"] = J::parse(R"([
+        {"id":"label","updated":1,"text":"STAG82 shelf label is oak."},
+        {"id":"ink","updated":2,"text":"STAG82 ink is moss."},
+        {"id":"ink","updated":3,"text":"STAG82 ink is navy."}
+    ])");
+    const auto kept = call(q);
+    CHECK(kept["records"].size() == 2 && kept.dump().find("moss") == S::npos);
+    q["query"] = "What paper stock for 12kg?";
+    q["memories"] = J::array({J{{"id","m"},{"text","paper stock is linen"}}});
+    CHECK(call(q)["records"].size() == 1);
+    q["query"] = "Find label LENS51";
+    q["memories"][0]["text"] = S(16377,'x') + " LENS519";
+    CHECK(call(q)["records"].empty());
+    q = {{"op","retrieve"},{"query","Which ribbon and reusable screen registration guide for MAST91?"},
+         {"memory_mode","precise"},{"memories",J::parse(R"([
+             {"id":"fabric","text":"MAST91 ribbon is flax."},
+             {"id":"guide","text":"MAST91 reusable screen registration guide is silver."},
+             {"id":"other","text":"MAST910 ribbon is red."},
+             {"id":"extra","text":"MAST91 canopy is green."}
+         ])")}};
+    CHECK(call(q)["used_memories"] == J::array({"guide","fabric"}));
+    q["query"] = "I have the ribbon. Which reusable screen registration guide for MAST91?";
+    CHECK(call(q)["used_memories"] == J::array({"guide"}));
+    q["query"] = "Which ribbon and reusable screen registration guide for MAST91?";
+    q["memory_limit"] = 1;
+    CHECK(call(q)["used_memories"] == J::array({"guide"}));
+    q["memory_limit"] = 4;
+    q["memory_mode"] = "balanced";
+    CHECK(call(q)["used_memories"] == J::array({"guide","fabric"}));
+    q["query"] = "The ribbon and tape are here. Which reusable screen registration guide for MAST91?";
+    CHECK(call(q)["used_memories"] == J::array({"guide"}));
+    q["query"] = "Ribbon and tape ready。Which reusable screen registration guide for MAST91?";
+    CHECK(call(q)["used_memories"] == J::array({"guide"}));
+}
+
 int main() {
+    keyed_recall();
     output_constraints();
     boundary();
     prepare_and_memory();

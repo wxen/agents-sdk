@@ -4,6 +4,11 @@
 
 - 2026-12-24 UTC — Add read-only CMake and CTest jobs for Linux, Apple Clang and MSVC, including a separate C consumer and the offline malformed-input probe.
 
+## 1.0.2 · 2026-12-24 UTC
+
+- Match bounded alphanumeric identifiers before ranking, keep complementary fields for a compound question, and expose a header for host-side candidate filtering. The C ABI, prompt text, worker instructions and communication policy are unchanged.
+- Rechecked 1,037 contract assertions in a local CMake Release build and with AddressSanitizer and UndefinedBehaviorSanitizer. The consumer must recheck provisioning, retrieval budgets and note authorization.
+
 ## 1.0.1 · 2026-12-24 UTC
 
 - Prevent short output-format instructions from becoming retrieval subjects. Keep the exact model request and depth rules intact. Add a host-selected retrieval-only query. No ABI change.

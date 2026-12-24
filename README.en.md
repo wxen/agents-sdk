@@ -4,6 +4,8 @@
 
 Build a local chat loop in C++17. One C function prepares model input, checks tool-call boundaries, ranks optional memories and drafts separate research jobs. The host controls storage, networking, credentials, permission checks and cancellation.
 
+[Scoped recall](docs/integration.md#record-identifiers) keeps mixed letter-and-number identifiers intact and supports requests for multiple fields of a record.
+
 ![Prepare relevant context, resolve tools and produce a reply](assets/flow.en.svg)
 
 ## Prepare the next turn

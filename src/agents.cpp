@@ -1,4 +1,5 @@
 #include "vey/agents.h"
+#include "vey/record_keys.hpp"
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -373,7 +374,31 @@ struct Ranked {
     double score;
     double updated;
     bool pinned;
+    size_t evidence;
 };
+
+// Keep list cues local to the sentence that names the requested identifier.
+bool grouped_query(const S &query, const vey::record_keys::Keys &keys) {
+    if (keys.empty()) return false;
+    if (keys.size() > 1) return true;
+    auto text = lower(query);
+    for (const auto *separator : {"。", "？", "！", "；"}) {
+        size_t at = 0;
+        while ((at = text.find(separator, at)) != text.npos)
+            std::fill_n(text.begin() + at, 3, '.');
+    }
+    size_t first = 0;
+    while (first < text.size()) {
+        const auto end = text.find_first_of(".!?;\n", first);
+        const auto clause = text.substr(first, end - first);
+        if (vey::record_keys::locate(clause, keys) != clause.npos &&
+            contains_any(clause, {" and ", " & ", " plus ", " both ", "和", "与", "及", "、", "と", "および"}))
+            return true;
+        if (end == text.npos) break;
+        first = end + 1;
+    }
+    return false;
+}
 
 std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
                                  const S &fallback = "balanced") {
@@ -397,6 +422,13 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
     const auto clipped = clip(query, 4096);
     const auto date = relative_day(clipped);
     auto q = terms(clipped);
+    const auto keys = policy == "broad" ? vey::record_keys::Keys{}
+                                        : vey::record_keys::extract(lower(clipped));
+    // An identifier contributes one match, irrespective of its separator or
+    // whether it was found in a title, tag or body.
+    for (const auto &key : keys)
+        for (const auto &part : terms(key)) q.erase(part);
+    q.insert(keys.begin(), keys.end());
     // A name or identifier in the query distinguishes similar projects.
     Terms anchors;
     for (size_t i = 0; i < clipped.size();) {
@@ -436,20 +468,43 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         const auto *record = entry.second;
         if (!record->value("enabled", true)) continue;
         const auto text = field(*record, "text");
-        if (text.empty() || !seen.insert(text).second) continue;
+        if (text.empty()) continue;
         if (date && policy != "broad" && !record->value("pinned", false)) {
             auto other = relative_day(clip(text, 16384));
             if (other && !(date & other)) continue;
         }
-        auto words = terms(clip(text, 16384));
+        const auto excerpt = clip(text, 16384);
+        auto words = terms(excerpt);
         bool tag_match = false;
+        bool keyed = false;
+        auto match = [&](const S &raw, bool more, bool metadata) {
+            if (keys.empty()) return;
+            const auto folded = lower(raw);
+            for (const auto &key : keys) {
+                if (vey::record_keys::find(folded, key, more) != folded.npos) {
+                    keyed = true;
+                    tag_match |= metadata;
+                    words.insert(key);
+                }
+            }
+        };
+        match(excerpt, excerpt.size() < text.size(), false);
+        if (!keys.empty() && record->contains("title") && record->at("title").is_string()) {
+            const auto &title = record->at("title").get_ref<const S &>();
+            match(clip(title, 1024), title.size() > 1024, true);
+        }
         for (auto &tag : list(*record, "tags", 64)) {
-            auto t = terms(clip(tag.get<S>(), 256));
+            const auto &name = tag.get_ref<const S &>();
+            const auto label = clip(name, 256);
+            match(label, label.size() < name.size(), true);
+            auto t = terms(label);
             for (const auto &term : t) {
                 if (q.count(term)) tag_match = true;
                 words.insert(term);
             }
         }
+        if (!keys.empty() && !keyed && !record->value("pinned", false)) continue;
+        if (!seen.insert(text).second) continue;
         Terms hits;
         for (const auto &word : words)
             if (q.count(word)) {
@@ -458,10 +513,11 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
             }
         rows.push_back({record, std::move(hits), words.size(), tag_match});
     }
-    for (const auto &row : rows) {
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const auto &row = rows[i];
         const bool pinned = row.record->value("pinned", false);
         if (row.hits.empty() && !pinned) continue;
-        if (!pinned && policy != "broad" && !row.tag_match && !anchors.empty()) {
+        if (keys.empty() && !pinned && policy != "broad" && !row.tag_match && !anchors.empty()) {
             bool hit = false;
             for (auto &name : anchors)
                 if (row.hits.count(name)) {
@@ -470,14 +526,14 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
                 }
             if (!hit && (policy == "precise" || row.hits.size() * 2 < q.size())) continue;
         }
-        if (!pinned && policy == "precise" && !row.tag_match && row.hits.size() == 1 &&
+        if (keys.empty() && !pinned && policy == "precise" && !row.tag_match && row.hits.size() == 1 &&
             anchors.empty() && q.size() >= 4)
             continue;
         double score = 0;
         for (const auto &word : row.hits)
             score += std::log1p((rows.size() + 0.5) / (frequency[word] + 0.5));
         score *= (1.0 + 0.5 * row.tag_match) / std::sqrt(1.0 + row.length / 30.0);
-        ranked.push_back({row.record, score, row.record->value("updated", 0.0), pinned});
+        ranked.push_back({row.record, score, row.record->value("updated", 0.0), pinned, i});
     }
     std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked &a, const Ranked &b) {
         if (a.pinned != b.pinned) return a.pinned;
@@ -489,10 +545,20 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         for (auto &row : ranked)
             if (!row.pinned) best = std::max(best, row.score);
         const auto cutoff = best * (policy == "precise" ? 0.86 : 0.55);
-        ranked.erase(
-            std::remove_if(ranked.begin(), ranked.end(),
-                           [&](const Ranked &row) { return !row.pinned && row.score < cutoff; }),
-            ranked.end());
+        // A shorter field can score below a longer one in a compound request.
+        // Preserve complementary evidence only after an exact identifier match.
+        const bool grouped = grouped_query(clipped, keys);
+        Terms covered;
+        size_t kept = 0;
+        for (const auto &row : ranked) {
+            bool keep = row.pinned || row.score >= cutoff;
+            if (grouped && !row.pinned) {
+                for (const auto &term : rows[row.evidence].hits)
+                    if (covered.insert(term).second) keep = true;
+            }
+            if (keep) ranked[kept++] = row;
+        }
+        ranked.resize(kept);
     }
     return ranked;
 }
@@ -503,6 +569,12 @@ J retrieve(const J &j, bool topic) {
     if (topic) {
         auto words = terms(clip(query, 4096));
         J keys = J::array();
+        // Preserve exact identifiers before the 12-key shortlist is truncated.
+        for (const auto &key : vey::record_keys::extract(lower(clip(query, 4096)))) {
+            keys.push_back(key);
+            for (const auto &part : terms(key))
+                if (vey::record_keys::identifier(part)) words.erase(part);
+        }
         for (const auto &term : words)
             if (keys.size() < 12) keys.push_back(term);
         J match = nullptr;
