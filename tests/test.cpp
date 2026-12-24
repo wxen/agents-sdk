@@ -1,0 +1,268 @@
+#include "vey/agents.h"
+#include <atomic>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <nlohmann/json.hpp>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+using J = nlohmann::json;
+using S = std::string;
+
+static std::atomic<int> checks{0};
+#define CHECK(expr)                                                                                    \
+    do {                                                                                               \
+        ++checks;                                                                                      \
+        if (!(expr)) {                                                                                 \
+            throw std::runtime_error(S("Check failed at ") + std::to_string(__LINE__) + ": " + #expr); \
+        }                                                                                              \
+    } while (false)
+
+static J decode(char *response) {
+    CHECK(response != nullptr);
+    S copy(response);
+    vey_agents_free(response);
+    J value = J::parse(copy);
+    CHECK(value.is_object() && value.at("ok").is_boolean());
+    return value;
+}
+
+static J call(const J &q) {
+    return decode(vey_agents(q.dump().c_str()));
+}
+
+static void error(const J &q, const char *code) {
+    const auto r = call(q);
+    CHECK(!r.at("ok").get<bool>() && r.at("error").at("code") == code);
+}
+
+static void boundary() {
+    vey_agents_free(nullptr);
+    CHECK(decode(vey_agents(nullptr))["error"]["code"] == "input");
+    for (auto str : {"", "null", "123", "[]", R"({"op":"unknown"})", "{", "{\xff}"}) {
+        CHECK(!decode(vey_agents(str)).at("ok").get<bool>());
+    }
+    CHECK(decode(vey_agents(R"({"op":"a","op":"b"})"))["error"]["code"] == "duplicate_key");
+    S deep = S(70, '[') + "42" + S(70, ']');
+    CHECK(decode(vey_agents(deep.c_str()))["error"]["code"] == "nesting");
+    S large(8 * 1024 * 1024 + 1, 'x');
+    CHECK(decode(vey_agents(large.c_str()))["error"]["code"] == "size");
+    auto invalid = decode(vey_agents(R"({"op":"UNKNOWN_SENSITIVE_VALUE"})"));
+    CHECK(invalid.dump().find("UNKNOWN_SENSITIVE_VALUE") == S::npos);
+}
+
+static J user(const S &text) {
+    return {{"role", "user"}, {"content", text}};
+}
+static J assistant(const S &text) {
+    return {{"role", "assistant"}, {"content", text}};
+}
+
+static void prepare_and_memory() {
+    J request{{"op", "prepare"}, {"messages", J::array({user("Compare Kyoto and Osaka routes")})}};
+    const auto native = call(request);
+    CHECK(native.at("messages") == request.at("messages"));
+    CHECK(native.at("depth") == "high");
+    CHECK(native.at("system").get<S>().find("progress") == S::npos);
+    request["description"] = "delegate";
+    CHECK(call(request)["system"] == native["system"]);
+    request["description"] = "guided";
+    CHECK(call(request)["system"] != native["system"]);
+    request["depth"] = "max";
+    request["instructions"] = "Always give distances in km.";
+    request["tools"] = true;
+    request["research"] = true;
+    auto guided = call(request);
+    CHECK(guided.at("depth") == "max");
+    CHECK(guided.at("system").get<S>().find("distances in km") != S::npos);
+    request["depth"] = "unknown";
+    error(request, "depth");
+    request["depth"] = "low";
+    request["description"] = "native";
+    request["memories"] = J::parse(R"([
+        {"id":"k","text":"Kyoto plan superseded","updated":1},
+        {"id":"k","text":"Kyoto route includes Fushimi","updated":2},
+        {"id":"b","text":"Hokkaido lodge"},
+        {"id":"h","enabled":false,"text":"Kyoto deleted"},
+        {"id":"secret","scope":"other","text":"Kyoto OTHER_WORKSPACE"},
+        {"id":"pin","pinned":true,"text":"Use a 24-hour clock"}
+    ])");
+    auto p = call(request);
+    CHECK(p.at("used_memories") == J::array({"pin", "k"}));
+    CHECK(p.at("messages").dump().find("Fushimi") != S::npos);
+    CHECK(p.at("system").get<S>().find("Fushimi") == S::npos);
+    CHECK(p.dump().find("OTHER_WORKSPACE") == S::npos);
+    CHECK(p.dump().find("superseded") == S::npos);
+    request["memory_enabled"] = false;
+    CHECK(call(request).at("used_memories").empty());
+    request["memory_enabled"] = true;
+    request["memory_limit"] = 1;
+    CHECK(call(request).at("used_memories") == J::array({"pin"}));
+    request["memory_limit"] = 0;
+    CHECK(call(request).at("used_memories").empty());
+    request["memory_limit"] = 4;
+    request["memories"][1]["enabled"] = false;
+    CHECK(call(request).at("used_memories") == J::array({"pin"}));
+    request["messages"][0]["content"] = J::parse(R"([
+       {"type":"input_text","text":"Kyoto"}, {"type":"input_image","image_url":"local-attachment"}
+    ])");
+    p = call(request);
+    CHECK(p.at("messages")[0]["content"].front()["type"] == "input_text");
+    CHECK(p.at("messages")[0]["content"].back()["image_url"] == "local-attachment");
+    request["op"] = "retrieve";
+    request["query"] = "朝霧企画の集合場所はどこ";
+    request["memories"] = J::parse(
+        R"([{"id":"a","text":"朝霧企画の集合場所は桜橋南口です。"},{"id":"b","text":"夕霧企画の集合場所は大川駅西口です。"}])");
+    CHECK(call(request)["used_memories"].front() == "a");
+    request["query"] = "明日の打ち合わせ会場は？";
+    request["memory_mode"] = "precise";
+    request["memories"] = J::parse(
+        R"([{"id":"a","text":"明日の打ち合わせ会場は北館。"},{"id":"b","text":"昨日の打ち合わせ会場は西館。"}])");
+    CHECK(call(request)["used_memories"] == J::array({"a"}));
+    request["query"] = "Where is the hotel in Berlin?";
+    request["memories"] = J::parse(R"([{"id":"a","text":"Paris hotel near Louvre"}])");
+    CHECK(call(request)["used_memories"].empty());
+    request["memory_mode"] = "broad";
+    CHECK(call(request)["used_memories"] == J::array({"a"}));
+    request.erase("memory_mode");
+    request["query"] = "白桦项目的安排";
+    request["op"] = "topic";
+    request["topics"] = J::parse(R"([{"id":"a","text":"白桦项目会议记录"}])");
+    CHECK(call(request)["topic"] == "a");
+    request["query"] = "A completely unrelated question";
+    CHECK(call(request)["topic"].is_null());
+}
+
+static void tool_transactions() {
+    auto transcript = J::parse(R"([
+      {"role":"user","content":"Read both files"},
+      {"role":"assistant","content":null,"tool_calls":[
+         {"id":"b","type":"function","function":{"name":"read","arguments":"{\"filename\":\"one\"}"}},
+         {"id":"a","type":"function","function":{"name":"read","arguments":"{\"filename\":\"two\"}"}}
+      ]}
+    ])");
+    J q{{"op", "advance"}, {"messages", transcript}};
+    auto out = call(q);
+    CHECK(out["action"] == "tools");
+    CHECK(out["pending"][0]["id"] == "b");
+    CHECK(out["pending"][1]["id"] == "a");
+    q["op"] = "prepare";
+    error(q, "unresolved_tool");
+    q["op"] = "advance";
+    auto &msgs = q["messages"];
+    msgs.push_back({{"role", "tool"}, {"tool_call_id", "a"}, {"content", "A"}});
+    CHECK(call(q)["pending"].size() == 1);
+    msgs.push_back({{"role", "tool"}, {"tool_call_id", "b"}, {"content", "B"}});
+    CHECK(call(q)["action"] == "model");
+    q["op"] = "prepare";
+    CHECK(call(q).at("messages") == msgs);
+    q["op"] = "advance";
+    msgs.push_back(J::parse(
+        R"({"role":"assistant","calls":[{"id":"c","name":"read","arguments":{"filename":"one"}}]})"));
+    q["repeat_limit"] = 1;
+    CHECK(call(q)["reason"] == "repeat_limit");
+    q["repeat_limit"] = 2;
+    CHECK(call(q)["pending"].front()["id"] == "c");
+    q["round_limit"] = 1;
+    CHECK(call(q)["reason"] == "round_limit");
+    q["round_limit"] = 8;
+    q["call_limit"] = 2;
+    CHECK(call(q)["reason"] == "call_limit");
+    q["call_limit"] = 24;
+    msgs.push_back({{"role", "tool"}, {"tool_call_id", "c"}, {"content", "C"}});
+    msgs.push_back(assistant("Done"));
+    CHECK(call(q)["action"] == "done");
+    msgs.push_back(user("Continue"));
+    CHECK(call(q)["calls"] == 0);
+    msgs.push_back({{"role", "tool"}, {"tool_call_id", "abc"}, {"content", "X"}});
+    error(q, "orphan_tool");
+    q["cancelled"] = true;
+    CHECK(call(q)["reason"] == "cancelled");
+    transcript[1]["tool_calls"][1]["id"] = "b";
+    error({{"op", "advance"}, {"messages", transcript}}, "call_id");
+}
+
+static void compression() {
+    J history = J::array({{{"role", "system"}, {"content", "Use mm."}},
+                          user("We need red railings."),
+                          assistant(S(4000, 'r'))});
+    for (int i = 0; i < 6; ++i) {
+        history.push_back(user("New task " + std::to_string(i)));
+        history.push_back(assistant(S(700, 'a')));
+    }
+    history.push_back(user("Which railings are needed?"));
+    history.push_back(
+        J::parse(R"({"role":"assistant","calls":[{"id":"t","name":"find","arguments":{}}]})"));
+    history.push_back({{"role", "tool"}, {"tool_call_id", "t"}, {"content", "Two rings"}});
+    J q{{"op", "prepare"}, {"messages", history}, {"budget", 800}};
+    auto p = call(q);
+    CHECK(p["estimated_tokens"] <= 800);
+    CHECK(p["omitted_messages"] > 0);
+    CHECK(p["messages"][0] == history[0]);
+    CHECK(p["messages"].dump().find("red railings") != S::npos);
+    CHECK(p["messages"].back() == history.back());
+    CHECK(p["messages"][p["messages"].size() - 2] == history[history.size() - 2]);
+    CHECK(call({{"op", "advance"}, {"messages", p["messages"]}})["action"] == "model");
+    q["checkpoint"] = "Previously chose red railings.";
+    CHECK(call(q)["messages"].dump().find("Previously chose") != S::npos);
+    q["budget"] = 128;
+    error(q, "context_overflow");
+    q["budget"] = -1;
+    error(q, "range");
+    q["budget"] = 8192;
+    auto exact = call(q);
+    CHECK(exact["omitted_messages"] == 0 && exact["messages"] == history);
+}
+
+static void reporting_and_research() {
+    J q = J::parse(R"({"op":"progress","locale":"zh-Hans","events":[
+      {"type":"result","summary":"找到了两个价格。","arguments":"PRIVATE"},
+      {"type":"thought","summary":"PRIVATE"},
+      {"type":"start","label":"核对日期","summary":"PRIVATE"},
+      {"type":"planned","label":"PRIVATE"}
+    ]})");
+    auto p = call(q);
+    CHECK(p.dump().find("PRIVATE") == S::npos);
+    CHECK(p["text"] == "找到了两个价格。 正在核对日期。");
+    q["events"] = J::array();
+    CHECK(call(q)["messages"].empty());
+    auto jobs = call({{"op", "research"},
+                      {"query", "Which option?"},
+                      {"topics", J::array({"Cost", "cost", "Risks"})},
+                      {"parallelism", 4}});
+    CHECK(jobs["jobs"].size() == 2 && jobs["parallelism"] == 2);
+    CHECK(jobs["jobs"][0]["messages"].dump().find("Risks") == S::npos);
+    auto merge = J::parse(R"({"op":"merge","query":"Choose","reports":[
+      {"id":"w1","text":"Option A","raw":"PRIVATE","sources":["doc:7"]},
+      {"id":"w2","failed":true}
+    ]})");
+    auto result = call(merge);
+    CHECK(result["failed"] == J::array({"w2"}));
+    CHECK(result["source_ids"] == J::array({"doc:7"}));
+    CHECK(result["messages"].dump().find("w1") == S::npos);
+    CHECK(result["messages"].dump().find("w2") == S::npos);
+    CHECK(result.dump().find("doc:7") != S::npos && result.dump().find("PRIVATE") == S::npos);
+    merge["reports"][1]["id"] = "w1";
+    error(merge, "worker");
+}
+
+int main() {
+    boundary();
+    prepare_and_memory();
+    tool_transactions();
+    compression();
+    reporting_and_research();
+    std::vector<std::thread> threads;
+    for (int i = 0; i < 6; ++i)
+        threads.emplace_back([] {
+            for (int k = 0; k < 40; ++k)
+                CHECK(call({{"op", "prepare"},
+                            {"messages", J::array({user("翻译 hello")})}})["depth"] == "low");
+        });
+    for (auto &t : threads)
+        t.join();
+    std::cout << checks << " agent checks passed\n";
+}

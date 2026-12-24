@@ -1,0 +1,1110 @@
+{
+  "date": "2026-12-24",
+  "prompts": {
+    "first": {
+      "baseline": {
+        "overall": {
+          "cases": 21,
+          "completed": 21,
+          "passed": 47,
+          "checks": 54,
+          "input": 977,
+          "output": 1065,
+          "median_ms": 2039
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 16,
+            "checks": 18,
+            "input": 409,
+            "output": 507,
+            "median_ms": 2836
+          },
+          "deepseek-flash": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 16,
+            "checks": 18,
+            "input": 274,
+            "output": 253,
+            "median_ms": 945
+          },
+          "gpt-6.3-astra": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 15,
+            "checks": 18,
+            "input": 294,
+            "output": 305,
+            "median_ms": 2390
+          }
+        }
+      },
+      "sdk": {
+        "overall": {
+          "cases": 21,
+          "completed": 21,
+          "passed": 52,
+          "checks": 54,
+          "input": 3113,
+          "output": 1143,
+          "median_ms": 2039
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 1323,
+            "output": 564,
+            "median_ms": 2817
+          },
+          "deepseek-flash": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 17,
+            "checks": 18,
+            "input": 882,
+            "output": 261,
+            "median_ms": 867
+          },
+          "gpt-6.3-astra": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 17,
+            "checks": 18,
+            "input": 908,
+            "output": 318,
+            "median_ms": 2589
+          }
+        }
+      }
+    },
+    "second": {
+      "sdk": {
+        "overall": {
+          "cases": 21,
+          "completed": 21,
+          "passed": 54,
+          "checks": 54,
+          "input": 2574,
+          "output": 1253,
+          "median_ms": 2104
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 1071,
+            "output": 696,
+            "median_ms": 3594
+          },
+          "deepseek-flash": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 735,
+            "output": 247,
+            "median_ms": 833
+          },
+          "gpt-6.3-astra": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 768,
+            "output": 310,
+            "median_ms": 2576
+          }
+        }
+      }
+    },
+    "third": {
+      "sdk": {
+        "overall": {
+          "cases": 21,
+          "completed": 21,
+          "passed": 51,
+          "checks": 54,
+          "input": 2406,
+          "output": 1216,
+          "median_ms": 2030
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 1001,
+            "output": 623,
+            "median_ms": 2757
+          },
+          "deepseek-flash": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 16,
+            "checks": 18,
+            "input": 686,
+            "output": 279,
+            "median_ms": 884
+          },
+          "gpt-6.3-astra": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 17,
+            "checks": 18,
+            "input": 719,
+            "output": 314,
+            "median_ms": 2274
+          }
+        }
+      }
+    },
+    "held": {
+      "baseline": {
+        "overall": {
+          "cases": 18,
+          "completed": 18,
+          "passed": 37,
+          "checks": 42,
+          "input": 805,
+          "output": 1049,
+          "median_ms": 2257.5
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 13,
+            "checks": 14,
+            "input": 349,
+            "output": 446,
+            "median_ms": 2768.0
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 12,
+            "checks": 14,
+            "input": 218,
+            "output": 230,
+            "median_ms": 961.0
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 12,
+            "checks": 14,
+            "input": 238,
+            "output": 373,
+            "median_ms": 2639.5
+          }
+        }
+      },
+      "sdk": {
+        "overall": {
+          "cases": 18,
+          "completed": 17,
+          "passed": 36,
+          "checks": 42,
+          "input": 2254,
+          "output": 1301,
+          "median_ms": 2195.5
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 5,
+            "passed": 11,
+            "checks": 14,
+            "input": 945,
+            "output": 640,
+            "median_ms": 2785.5
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 12,
+            "checks": 14,
+            "input": 638,
+            "output": 267,
+            "median_ms": 842.5
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 13,
+            "checks": 14,
+            "input": 671,
+            "output": 394,
+            "median_ms": 2510.0
+          }
+        }
+      }
+    },
+    "high": {
+      "baseline": {
+        "overall": {
+          "cases": 18,
+          "completed": 18,
+          "passed": 34,
+          "checks": 42,
+          "input": 961,
+          "output": 4079,
+          "median_ms": 2905.0
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 12,
+            "checks": 14,
+            "input": 349,
+            "output": 874,
+            "median_ms": 2989.0
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 11,
+            "checks": 14,
+            "input": 374,
+            "output": 2509,
+            "median_ms": 2589.0
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 11,
+            "checks": 14,
+            "input": 238,
+            "output": 696,
+            "median_ms": 3192.5
+          }
+        }
+      },
+      "sdk": {
+        "overall": {
+          "cases": 18,
+          "completed": 18,
+          "passed": 41,
+          "checks": 42,
+          "input": 2890,
+          "output": 3688,
+          "median_ms": 3079.5
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 14,
+            "checks": 14,
+            "input": 1179,
+            "output": 1309,
+            "median_ms": 3769.0
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 13,
+            "checks": 14,
+            "input": 914,
+            "output": 1484,
+            "median_ms": 1434.0
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 14,
+            "checks": 14,
+            "input": 797,
+            "output": 895,
+            "median_ms": 4288.0
+          }
+        }
+      }
+    },
+    "v4diag": {
+      "sdk": {
+        "overall": {
+          "cases": 21,
+          "completed": 21,
+          "passed": 53,
+          "checks": 54,
+          "input": 1865,
+          "output": 1040,
+          "median_ms": 2096
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 770,
+            "output": 492,
+            "median_ms": 2953
+          },
+          "deepseek-flash": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 17,
+            "checks": 18,
+            "input": 527,
+            "output": 249,
+            "median_ms": 834
+          },
+          "gpt-6.3-astra": {
+            "cases": 7,
+            "completed": 7,
+            "passed": 18,
+            "checks": 18,
+            "input": 568,
+            "output": 299,
+            "median_ms": 2555
+          }
+        }
+      }
+    },
+    "v4transfer": {
+      "sdk": {
+        "overall": {
+          "cases": 18,
+          "completed": 18,
+          "passed": 41,
+          "checks": 42,
+          "input": 1652,
+          "output": 1065,
+          "median_ms": 2514.5
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 14,
+            "checks": 14,
+            "input": 694,
+            "output": 411,
+            "median_ms": 2703.0
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 13,
+            "checks": 14,
+            "input": 460,
+            "output": 224,
+            "median_ms": 1082.0
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 14,
+            "checks": 14,
+            "input": 498,
+            "output": 430,
+            "median_ms": 2751.5
+          }
+        }
+      }
+    },
+    "confirm": {
+      "baseline": {
+        "overall": {
+          "cases": 18,
+          "completed": 18,
+          "passed": 20,
+          "checks": 27,
+          "input": 711,
+          "output": 604,
+          "median_ms": 1927.5
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 6,
+            "checks": 9,
+            "input": 306,
+            "output": 405,
+            "median_ms": 2704.0
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 7,
+            "checks": 9,
+            "input": 193,
+            "output": 69,
+            "median_ms": 659.5
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 7,
+            "checks": 9,
+            "input": 212,
+            "output": 130,
+            "median_ms": 2312.0
+          }
+        }
+      },
+      "sdk": {
+        "overall": {
+          "cases": 18,
+          "completed": 18,
+          "passed": 26,
+          "checks": 27,
+          "input": 1546,
+          "output": 565,
+          "median_ms": 2011.5
+        },
+        "by_model": {
+          "claude-opus-5-6": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 9,
+            "checks": 9,
+            "input": 650,
+            "output": 294,
+            "median_ms": 2239.0
+          },
+          "deepseek-flash": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 8,
+            "checks": 9,
+            "input": 429,
+            "output": 143,
+            "median_ms": 725.5
+          },
+          "gpt-6.3-astra": {
+            "cases": 6,
+            "completed": 6,
+            "passed": 9,
+            "checks": 9,
+            "input": 467,
+            "output": 128,
+            "median_ms": 2026.5
+          }
+        }
+      }
+    }
+  },
+  "research": {
+    "research-ds-long": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 6506,
+        "output": 1940,
+        "median_ms": 3074,
+        "parent_input": 6506,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 2,
+        "passed": 10,
+        "checks": 15,
+        "input": 8490,
+        "output": 8364,
+        "median_ms": 9412,
+        "parent_input": 1138,
+        "source_mentions": 0,
+        "choice_near_start": 2,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 20672,
+        "output": 9636,
+        "median_ms": 7852,
+        "parent_input": 1406,
+        "source_mentions": 0,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-ds-short": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 872,
+        "output": 1869,
+        "median_ms": 3229,
+        "parent_input": 872,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 1,
+        "passed": 5,
+        "checks": 15,
+        "input": 2827,
+        "output": 10764,
+        "median_ms": 11747,
+        "parent_input": 1109,
+        "source_mentions": 0,
+        "choice_near_start": 1,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3823,
+        "output": 9233,
+        "median_ms": 8109,
+        "parent_input": 1459,
+        "source_mentions": 0,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-mix-long": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 6506,
+        "output": 2402,
+        "median_ms": 3993,
+        "parent_input": 6506,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 1,
+        "passed": 5,
+        "checks": 15,
+        "input": 8249,
+        "output": 4506,
+        "median_ms": 8354,
+        "parent_input": 1122,
+        "source_mentions": 3,
+        "choice_near_start": 1,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 0,
+        "passed": 0,
+        "checks": 15,
+        "input": 20607,
+        "output": 5502,
+        "median_ms": 8436,
+        "parent_input": 1566,
+        "source_mentions": 0,
+        "choice_near_start": 0,
+        "requests": 12
+      }
+    },
+    "research-mix-short": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 872,
+        "output": 2306,
+        "median_ms": 3389,
+        "parent_input": 872,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 0,
+        "passed": 0,
+        "checks": 15,
+        "input": 2681,
+        "output": 5183,
+        "median_ms": 8872,
+        "parent_input": 1188,
+        "source_mentions": 0,
+        "choice_near_start": 0,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 1,
+        "passed": 5,
+        "checks": 15,
+        "input": 3683,
+        "output": 4872,
+        "median_ms": 7976,
+        "parent_input": 1544,
+        "source_mentions": 0,
+        "choice_near_start": 1,
+        "requests": 12
+      }
+    },
+    "research-oai": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 691,
+        "output": 333,
+        "median_ms": 3516,
+        "parent_input": 691,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 2564,
+        "output": 975,
+        "median_ms": 7448,
+        "parent_input": 1035,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3523,
+        "output": 1232,
+        "median_ms": 6879,
+        "parent_input": 1348,
+        "source_mentions": 8,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-v4": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 683,
+        "output": 529,
+        "median_ms": 1720,
+        "parent_input": 683,
+        "source_mentions": 9,
+        "choice_near_start": 0,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 14,
+        "checks": 15,
+        "input": 2577,
+        "output": 902,
+        "median_ms": 2393,
+        "parent_input": 1084,
+        "source_mentions": 5,
+        "choice_near_start": 1,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3302,
+        "output": 1024,
+        "median_ms": 2637,
+        "parent_input": 1163,
+        "source_mentions": 9,
+        "choice_near_start": 2,
+        "requests": 12
+      }
+    },
+    "research-v5-long": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 6506,
+        "output": 2196,
+        "median_ms": 3342,
+        "parent_input": 6506,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 8166,
+        "output": 3925,
+        "median_ms": 7002,
+        "parent_input": 1039,
+        "source_mentions": 0,
+        "choice_near_start": 3,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 2,
+        "passed": 10,
+        "checks": 15,
+        "input": 20472,
+        "output": 4389,
+        "median_ms": 7604,
+        "parent_input": 1431,
+        "source_mentions": 0,
+        "choice_near_start": 2,
+        "requests": 12
+      }
+    },
+    "research-v5-short": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 872,
+        "output": 1808,
+        "median_ms": 3264,
+        "parent_input": 872,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 1,
+        "passed": 5,
+        "checks": 15,
+        "input": 2616,
+        "output": 4783,
+        "median_ms": 7574,
+        "parent_input": 1123,
+        "source_mentions": 3,
+        "choice_near_start": 1,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3688,
+        "output": 3482,
+        "median_ms": 6037,
+        "parent_input": 1549,
+        "source_mentions": 0,
+        "choice_near_start": 2,
+        "requests": 12
+      }
+    },
+    "research-v5large-long": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 6506,
+        "output": 2254,
+        "median_ms": 4000,
+        "parent_input": 6506,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 8342,
+        "output": 3793,
+        "median_ms": 6520,
+        "parent_input": 1215,
+        "source_mentions": 0,
+        "choice_near_start": 2,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 20424,
+        "output": 3688,
+        "median_ms": 5367,
+        "parent_input": 1383,
+        "source_mentions": 0,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-v5large-short": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 872,
+        "output": 1812,
+        "median_ms": 3094,
+        "parent_input": 872,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 14,
+        "checks": 15,
+        "input": 2666,
+        "output": 4994,
+        "median_ms": 7966,
+        "parent_input": 1173,
+        "source_mentions": 2,
+        "choice_near_start": 1,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3468,
+        "output": 2775,
+        "median_ms": 4744,
+        "parent_input": 1329,
+        "source_mentions": 0,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-v6-long": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 6506,
+        "output": 2167,
+        "median_ms": 4131,
+        "parent_input": 6506,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 2,
+        "passed": 10,
+        "checks": 15,
+        "input": 8267,
+        "output": 6133,
+        "median_ms": 5227,
+        "parent_input": 1140,
+        "source_mentions": 6,
+        "choice_near_start": 2,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 20524,
+        "output": 3770,
+        "median_ms": 5296,
+        "parent_input": 1483,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-v6-oai": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 691,
+        "output": 282,
+        "median_ms": 3473,
+        "parent_input": 691,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 2486,
+        "output": 975,
+        "median_ms": 7826,
+        "parent_input": 957,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3458,
+        "output": 1261,
+        "median_ms": 7782,
+        "parent_input": 1283,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research-v6-short": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 872,
+        "output": 2006,
+        "median_ms": 3456,
+        "parent_input": 872,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 13,
+        "checks": 15,
+        "input": 2656,
+        "output": 5497,
+        "median_ms": 6785,
+        "parent_input": 1163,
+        "source_mentions": 9,
+        "choice_near_start": 1,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3641,
+        "output": 5664,
+        "median_ms": 5239,
+        "parent_input": 1502,
+        "source_mentions": 9,
+        "choice_near_start": 3,
+        "requests": 12
+      }
+    },
+    "research": {
+      "single": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 704,
+        "output": 464,
+        "median_ms": 1295,
+        "parent_input": 704,
+        "source_mentions": 8,
+        "choice_near_start": 0,
+        "requests": 3
+      },
+      "split": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 11,
+        "checks": 15,
+        "input": 2648,
+        "output": 1097,
+        "median_ms": 2606,
+        "parent_input": 1191,
+        "source_mentions": 2,
+        "choice_near_start": 0,
+        "requests": 12
+      },
+      "open": {
+        "cases": 3,
+        "completed": 3,
+        "passed": 15,
+        "checks": 15,
+        "input": 3609,
+        "output": 1358,
+        "median_ms": 2356,
+        "parent_input": 1506,
+        "source_mentions": 8,
+        "choice_near_start": 1,
+        "requests": 12
+      }
+    }
+  },
+  "tool_loop": [
+    {
+      "model": "gpt-6.3-astra",
+      "rounds": 3,
+      "actions": [
+        "document_find",
+        "calculate"
+      ],
+      "match": true,
+      "elapsed": 6723
+    },
+    {
+      "model": "claude-opus-5-6",
+      "rounds": 3,
+      "actions": [
+        "document_find",
+        "calculate"
+      ],
+      "match": true,
+      "elapsed": 7852
+    },
+    {
+      "model": "deepseek-flash",
+      "rounds": 3,
+      "actions": [
+        "document_find",
+        "document_find",
+        "calculate"
+      ],
+      "match": true,
+      "elapsed": 2497
+    }
+  ]
+}

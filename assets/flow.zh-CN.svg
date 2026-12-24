@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 390" width="1200" height="390" role="img" aria-label="一轮对话，从提问到回答">
+<title>一轮对话，从提问到回答</title><rect width="1200" height="390" rx="28" fill="#f7faf8"/>
+<g font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Arial,PingFang SC,Hiragino Sans,Noto Sans CJK SC,sans-serif" fill="#182938">
+<text x="48" y="67" font-size="36" font-weight="700">一轮对话，从提问到回答</text>
+<text x="1150" y="63" fill="#146351" text-anchor="end" font-size="21" font-weight="600">C++17</text>
+<g transform="translate(48 102)">
+<rect width="336" height="194" rx="20" fill="#fff" stroke="#d2e4dc" stroke-width="1.5"/>
+<circle cx="56" cy="52" r="31" fill="#e3f2ea"/>
+<g stroke="#146351" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(40 36) scale(.73)"><rect x="1" y="1" width="35" height="28" rx="6"/><path d="m9 10h19M9 18h10M10 37h25q9 0 9-9V10"/></g>
+<text x="306" y="57" text-anchor="end" fill="#146351" font-size="18" font-weight="600">01</text>
+<text x="27" y="123" font-size="24" font-weight="700">选择上下文</text>
+<text x="27" y="159" font-size="17" fill="#4a5663">检索相关记忆，保留近期对话</text>
+</g>
+<path d="M397 199h21m-8-8 8 8-8 8" fill="none" stroke="#146351" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+<g transform="translate(432 102)">
+<rect width="336" height="194" rx="20" fill="#fff" stroke="#d2e4dc" stroke-width="1.5"/>
+<circle cx="56" cy="52" r="31" fill="#e3f2ea"/>
+<g stroke="#146351" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(40 36) scale(.73)"><circle cx="6" cy="22" r="5"/><circle cx="38" cy="6" r="5"/><circle cx="38" cy="38" r="5"/><path d="M11 22h3q8 0 8-8t8-8h3M14 22q8 0 8 8t8 8h3"/></g>
+<text x="306" y="57" text-anchor="end" fill="#146351" font-size="18" font-weight="600">02</text>
+<text x="27" y="123" font-size="24" font-weight="700">处理工具调用</text>
+<text x="27" y="159" font-size="17" fill="#4a5663">让每次调用与结果一一对应</text>
+</g>
+<path d="M781 199h21m-8-8 8 8-8 8" fill="none" stroke="#146351" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
+<g transform="translate(816 102)">
+<rect width="336" height="194" rx="20" fill="#fff" stroke="#d2e4dc" stroke-width="1.5"/>
+<circle cx="56" cy="52" r="31" fill="#e3f2ea"/>
+<g stroke="#146351" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(40 36) scale(.73)"><path d="M11 2h22q9 0 9 10v12q0 9-9 9H19L8 42v-9q-6-1-6-9V12Q2 2 11 2Z"/><path d="m13 18 6 6 12-13"/></g>
+<text x="306" y="57" text-anchor="end" fill="#146351" font-size="18" font-weight="600">03</text>
+<text x="27" y="123" font-size="24" font-weight="700">生成回答</text>
+<text x="27" y="159" font-size="17" fill="#4a5663">说明已有发现和待确认事项</text>
+</g>
+<g fill="none" stroke="#146351" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" transform="translate(49 332)"><rect x="1" y="9" rx="3" width="19" height="15"/><path d="M5 9V6a5.5 5.5 0 0 1 11 0v3"/></g>
+<text x="85" y="352" font-size="20" fill="#146351">完整对话保留在设备上</text></g></svg>

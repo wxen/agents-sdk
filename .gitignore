@@ -1,0 +1,21 @@
+# Publish only the maintained SDK. Reference projects and local traces stay private.
+/*
+!/.gitignore
+!/.clang-format
+!/.github/
+!/LICENSE
+!/README*.md
+!/CHANGELOG.md
+!/CMakeLists.txt
+!/include/
+!/src/
+!/examples/
+!/tests/
+!/docs/
+!/assets/
+**/.DS_Store
+**/*.local
+**/__pycache__/
+**/*.pyc
+**/*.log
+**/.env*
