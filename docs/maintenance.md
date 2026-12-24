@@ -37,3 +37,13 @@ ctest --test-dir build-san --output-on-failure
 
 A consumer with a vendored JSON header can add `-DVEY_JSON_INCLUDE_DIR=/path/to/include`. Use the same dependency version in the SDK and application. The tested header was nlohmann/json 3.12.0.
 Run `python3 tests/stress.py build-san/vey_agents_cli` to exercise 2,200 additional bounded malformed-input cases.
+
+## Continuous integration
+
+[Native contracts](../.github/workflows/ci.yml) runs on push to `main`, on pull requests and on manual dispatch. The jobs use GitHub-hosted Ubuntu, macOS and Windows runners with read-only repository access. Checkout credentials are not persisted. Only dependency preparation needs public downloads. All test cases are synthetic.
+
+Enable `BUILD_TESTING` and pass `VEY_JSON_INCLUDE_DIR`. The workflow builds the C++ contract suite and a separate C application using `add_subdirectory` and `vey::agents`. The C caller requests a synthetic loop decision and frees the reply through the public header. The Linux job also runs `tests/stress.py`. The CI path never invokes the optional model evaluation adapters.
+
+The workflow pins [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) by commit and [nlohmann/json 3.12.0](https://github.com/nlohmann/json/releases/tag/v3.12.0) by SHA-256. When updating a dependency, verify the release identity, update its URL and digest together, and check all three native jobs. Investigate a hash mismatch before replacing a pin. Keep live credentials and captured user data out of CI.
+
+Allow CMake to select the installed generator. A hosted Windows runner may change Visual Studio versions while keeping the same operating-system label. The macOS job uses the Intel runner to complement local arm64 checks.

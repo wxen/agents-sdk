@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- 2026-12-24 UTC — Add read-only CMake and CTest jobs for Linux, Apple Clang and MSVC, including a separate C consumer and the offline malformed-input probe.
+
 ## 1.0.1 · 2026-12-24 UTC
 
 - Prevent short output-format instructions from becoming retrieval subjects. Keep the exact model request and depth rules intact. Add a host-selected retrieval-only query. No ABI change.

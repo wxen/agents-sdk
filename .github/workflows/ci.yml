@@ -1,0 +1,104 @@
+name: Native contracts
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: C++17 and C ABI on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+          - os: macos-26-intel
+          - os: windows-2025
+
+    steps:
+      - name: Check out this revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare verified dependencies
+        shell: cmake -P {0}
+        run: |
+          cmake_minimum_required(VERSION 3.20)
+          file(TO_CMAKE_PATH "$ENV{RUNNER_TEMP}" tmp)
+          file(MAKE_DIRECTORY "${tmp}/sdk-json/nlohmann")
+          file(DOWNLOAD
+            "https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp"
+            "${tmp}/sdk-json/nlohmann/json.hpp"
+            EXPECTED_HASH SHA256=aaf127c04cb31c406e5b04a63f1ae89369fccde6d8fa7cdda1ed4f32dfc5de63
+            TLS_VERIFY ON TIMEOUT 90)
+
+      - name: Configure the SDK
+        run: >-
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DBUILD_TESTING=ON
+          "-DVEY_JSON_INCLUDE_DIR:PATH=${{ runner.temp }}/sdk-json"
+
+      - name: Build the SDK and tests
+        run: cmake --build build --config Release --parallel 2
+
+      - name: Run synthetic contracts
+        run: ctest --test-dir build -C Release --no-tests=error --timeout 120 --output-on-failure
+
+      - name: Prepare a separate C consumer
+        shell: cmake -P {0}
+        run: |
+          cmake_minimum_required(VERSION 3.20)
+          file(TO_CMAKE_PATH "$ENV{RUNNER_TEMP}" tmp)
+          file(MAKE_DIRECTORY "${tmp}/consumer")
+          file(WRITE "${tmp}/consumer/CMakeLists.txt" [=[
+          cmake_minimum_required(VERSION 3.20)
+          project(consumer LANGUAGES C CXX)
+          enable_testing()
+          file(TO_CMAKE_PATH "$ENV{GITHUB_WORKSPACE}" sdk)
+          add_subdirectory("${sdk}" sdk)
+          add_executable(c_abi check.c)
+          target_link_libraries(c_abi PRIVATE vey::agents)
+          set_target_properties(c_abi PROPERTIES LINKER_LANGUAGE CXX)
+          add_test(NAME c_abi COMMAND c_abi)
+          ]=])
+          file(WRITE "${tmp}/consumer/check.c" [=[
+          #include <vey/agents.h>
+          #include <string.h>
+
+          int main(void) {
+              char *reply = vey_agents(
+                  "{\"op\":\"advance\",\"messages\":[{\"role\":\"user\",\"content\":\"test\"}]}");
+              int ok = reply && strstr(reply, "\"ok\":true") && strstr(reply, "\"action\":\"model\"");
+              vey_agents_free(reply);
+              return ok ? 0 : 1;
+          }
+          ]=])
+
+      - name: Configure C consumer
+        run: >-
+          cmake -S "${{ runner.temp }}/consumer" -B consumer-build
+          -DCMAKE_BUILD_TYPE=Release
+          "-DVEY_JSON_INCLUDE_DIR:PATH=${{ runner.temp }}/sdk-json"
+
+      - name: Compile and link C consumer
+        run: cmake --build consumer-build --config Release --parallel 2
+
+      - name: Run C ABI check
+        run: ctest --test-dir consumer-build -C Release --no-tests=error --timeout 30 --output-on-failure
+
+      - name: Exercise bounded malformed inputs
+        if: runner.os == 'Linux'
+        run: python3 tests/stress.py ./build/vey_agents_cli
