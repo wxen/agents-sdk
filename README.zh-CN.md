@@ -6,6 +6,8 @@
 
 [记忆检索](docs/integration.md#record-identifiers)支持区分相似的字母数字编号，并保留同一编号下与多个问题相关的信息。
 
+[上下文路由](docs/integration.md#context-routing)可以在压缩前估算整段对话的长度。启用自动切换后，若当前模型的窗口不足，SDK 会按优先级推荐首个窗口更长、能容纳预算内输入且已获授权的模型。
+
 ![选择上下文、处理工具调用并生成回答](assets/flow.zh-CN.svg)
 
 ## 准备下一轮对话

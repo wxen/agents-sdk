@@ -2,6 +2,51 @@
 
 Compile `src/agents.cpp` with C++17 and exceptions enabled. Put `include` and the parent of `nlohmann/json.hpp` (3.12) on the include path. Import `vey/agents.h` from C or an Objective-C bridging header. No network access, persistent state, callbacks or global settings are used. Calls may run concurrently. Pass a NUL-terminated UTF-8 object, copy the reply, and call `vey_agents_free` on every returned pointer. A null return means allocation failed. All replies include `ok`. Errors include `error: {code, message}` with a stable code and generic English description. The SDK omits input excerpts on error. Avoid logging successful responses because they contain conversation data.
 
+## Context routing
+
+Call `context_route` before compaction to choose a model and an input allowance. The SDK only returns a recommendation. The host decides which models may receive the conversation and performs any network request. Exclude unauthorized destinations or set their `eligible` field to `false`, including remote services for a local-only chat. The first route must be the current authorized model.
+
+```json
+{
+  "op": "context_route",
+  "budget": 1000000,
+  "estimated": 120000,
+  "overhead": 1,
+  "route_longer": true,
+  "routes": [
+    {"id":"current","window":128000,"reserve":8000},
+    {"id":"long","window":1000000,"reserve":8000}
+  ]
+}
+```
+
+The current model can take 120,000 input tokens after its output reservation. One additional input token triggers this recommendation.
+
+```json
+{"ok":true,"index":1,"id":"long","current_input_budget":120000,"input_budget":992000,"estimated":120001,"switched":true,"needs_compaction":false,"reason":"longer_window"}
+```
+
+- Set `budget` to the global input ceiling (128–4,000,000). Supply exactly one of `estimated` or `messages`. The optional `overhead` adds provider input such as external tool schemas once. Counts must be nonnegative integers. The combined estimate must fit in 9,007,199,254,740,991.
+- When supplying `messages`, use the same resolved transcript and settings as `prepare`. Pass `instructions`, `description` and `depth` as strings and `research` and `tools` as booleans. The SDK counts the plain system prompt and every message before optional memory retrieval or compaction. The reply also includes resolved `depth`. Reuse the estimate with the count form when changing route settings. If the estimate already includes overhead, omit `overhead` on reuse.
+- For effort alone, `{"op":"depth","query":"Translate hello"}` returns `{"ok":true,"depth":"low"}`. This operation accepts the usual `depth` and `research` settings.
+- Supply 1–256 routes in priority order with unique nonempty string IDs. Each requires a total `window` (0–4,000,000) and output `reserve` (0–16,777,216). `eligible` defaults to true. Usable input is `min(budget, max(0, window - reserve))`. A zero window means unknown. It uses the global budget and never triggers or receives an automatic switch.
+- `route_longer` defaults to false. With opt-in enabled, switching requires `min(estimated + overhead, budget)` to exceed the current allowance. The first eligible, strictly longer window with sufficient usable input wins. Equality keeps the current route. Exceeding the global budget alone never triggers a switch. The returned `index` is zero-based. Reasons are `fit`, `unknown_window`, `budget_limit`, `routing_disabled`, `no_longer_fit` and `longer_window`.
+- `current_input_budget` reports the first model's usable input. `needs_compaction` means the combined estimate exceeds the selected `input_budget`. This can remain true after switching. Deduct external input overhead from that allowance before calling `prepare`. The output reservation is already accounted for. If fewer than 128 tokens remain, stop before preparing or sending. Verify the final provider request with model-specific accounting, especially for images, tool schemas and optional memories.
+
+The 8 MiB UTF-8 JSON request cap and 32,768-message cap still apply. A configured window alone cannot increase these limits. A host with a larger transcript can plan from its own count and build a bounded view that preserves complete tool transactions.
+
+### Offline benchmark
+
+After a Release build with a single-configuration generator, compile [the C caller](../tests/context_bench.c) and link against the SDK. These examples use a Unix compiler driver.
+
+```sh
+cc -std=c11 -O2 -Iinclude -c tests/context_bench.c -o build/context_bench.o
+c++ build/context_bench.o build/libvey_agents.a -o build/context_bench
+for mode in count route prepare; do build/context_bench "$mode"; done
+```
+
+The caller validates one warm-up reply per mode and reports mean CPU time for planning from a count, planning from 501 synthetic messages and preparing that history. The mixed-language fixture measures 1,000,000 tokens under the SDK estimator. It checks that preparation retains a marker in the middle. Measure peak process RSS with `/usr/bin/time -l` on macOS or `/usr/bin/time -v` on Linux. No provider or network is involved.
+
 ## Prepare a model turn
 
 ```json

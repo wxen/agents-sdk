@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(vey_agents VERSION 1.0.3 LANGUAGES CXX)
+project(vey_agents VERSION 1.1.0 LANGUAGES CXX)
 
 # Parent projects can supply an existing target or a pinned single-header tree.
 if(NOT TARGET nlohmann_json::nlohmann_json)

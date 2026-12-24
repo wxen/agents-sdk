@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 · 2026-12-24 UTC
+
+- Add opt-in `context_route` planning before compaction. Check host-provided counts or estimate a resolved transcript with the same prompt and message accounting as `prepare`. A separate `depth` operation resolves effort from the active query.
+- Keep the C ABI, existing operation defaults, 8 MiB input limit and 32,768-message limit. Add boundary, priority, privacy and million-token history checks plus an offline C benchmark.
+- Build JSON arrays in a single pass with the public SAX interface. Long conversations avoid repeated scans of earlier messages. Duplicate keys, invalid UTF-8 and excessive nesting still fail before dispatch.
+
 ## 1.0.3 · 2026-12-24 UTC
 
 - Keep Japanese subject terms in a crowded shortlist. Mask narrowly defined Japanese and Chinese fallback literals on the retrieval copy only. Keep model messages, explicit retrieval queries, permission checks, thresholds, budgets and the C ABI unchanged.

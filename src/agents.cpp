@@ -30,18 +30,69 @@ struct Error {
 
 constexpr size_t input_limit = 8 * 1024 * 1024;
 
+// A DOM filter callback can rescan all preceding siblings at every object end.
+// Build each container once through the public SAX interface. The lexer still
+// owns JSON syntax, UTF-8, number conversion and trailing-input validation.
+struct CheckedJson final : J::json_sax_t {
+    struct Level {
+        J node;
+        S key;
+    };
+    std::vector<Level> path;
+    J root;
+
+    void check_depth() const {
+        if (path.size() > 64) reject("nesting", "JSON nesting exceeds the limit");
+    }
+
+    bool add(J value) {
+        check_depth();
+        if (path.empty()) root = std::move(value);
+        else if (path.back().node.is_array()) path.back().node.push_back(std::move(value));
+        else path.back().node.emplace(std::move(path.back().key), std::move(value));
+        return true;
+    }
+
+    bool open(J node) {
+        check_depth();
+        path.push_back({std::move(node), {}});
+        return true;
+    }
+
+    bool close() {
+        auto node = std::move(path.back().node);
+        path.pop_back();
+        return add(std::move(node));
+    }
+
+    bool key(S &name) override {
+        check_depth();
+        if (path.back().node.contains(name)) reject("duplicate_key", "Duplicate JSON key");
+        path.back().key = name;
+        return true;
+    }
+
+    bool null() override { return add(nullptr); }
+    bool boolean(bool v) override { return add(v); }
+    bool number_integer(number_integer_t v) override { return add(v); }
+    bool number_unsigned(number_unsigned_t v) override { return add(v); }
+    bool number_float(number_float_t v, const S &) override { return add(v); }
+    // Reuse the lexer's buffer instead of keeping its spare capacity on every message.
+    bool string(S &v) override { return add(v); }
+    bool binary(binary_t &v) override { return add(std::move(v)); }
+    bool start_object(size_t) override { return open(J::object()); }
+    bool end_object() override { return close(); }
+    bool start_array(size_t) override { return open(J::array()); }
+    bool end_array() override { return close(); }
+    bool parse_error(size_t, const S &, const J::exception &error) override { throw error; }
+};
+
 J parse(const char *data, size_t size) {
     if (size == 0 || size > input_limit) reject("size", "Invalid request size");
-    // Reject duplicate keys and excessive nesting before using the parsed object.
-    std::vector<std::set<S>> keys;
-    return J::parse(data, data + size, [&](int depth, J::parse_event_t type, J &value) {
-        if (depth > 64) reject("nesting", "JSON nesting exceeds the limit");
-        if (type == J::parse_event_t::object_start) keys.emplace_back();
-        if (type == J::parse_event_t::object_end) keys.pop_back();
-        if (type == J::parse_event_t::key && !keys.back().insert(value.get<S>()).second)
-            reject("duplicate_key", "Duplicate JSON key");
-        return true;
-    });
+    CheckedJson parser;
+    if (!J::sax_parse(data, data + size, &parser))
+        reject("format", "Invalid JSON or field type");
+    return std::move(parser.root);
 }
 
 J request(const char *p) {
@@ -214,9 +265,9 @@ S content(const J &message) {
 S depth_for(const S &depth, const S &query, bool research) {
     if (depth == "low" || depth == "medium" || depth == "high" || depth == "max") return depth;
     if (depth != "auto") reject("depth", "Unsupported effort");
+    if (research || query.size() > 1500) return "high";
     auto text = lower(query);
-    if (research || text.size() > 1500 ||
-        contains_any(text, {"in depth", "assumptions", "trade-off", "compare",  "verify",
+    if (contains_any(text, {"in depth", "assumptions", "trade-off", "compare",  "verify",
                             "proof",    "investigate", "diagnose",  "critique", "contradiction",
                             "evaluate", "in detail",   "debug",     "design a", "论证",
                             "推导",     "对比",        "评估",      "调查",     "调研",
@@ -229,6 +280,10 @@ S depth_for(const S &depth, const S &query, bool research) {
                             "润色", "改写", "翻訳", "訳して", "言い換え"}))
         return "low";
     return "medium";
+}
+
+S resolved_depth(const J &j, const S &query) {
+    return depth_for(field(j, "depth", "auto"), query, j.value("research", false));
 }
 
 S prompt(const J &j, const S &depth, const S &query, bool context) {
@@ -774,15 +829,98 @@ J with_context(const J &message, const J &context) {
     return edited;
 }
 
-J prepare(const J &j) {
-    const auto &messages = list(j, "messages", 32768);
+Transcript resolved(const J &messages) {
     auto t = inspect(messages);
     if (!t.pending.empty()) reject("unresolved_tool", "Resolve outstanding tool calls first");
+    return t;
+}
+
+// Keep all counters exactly representable by JSON clients using binary64.
+constexpr uint64_t max_count = (uint64_t{1} << 53) - 1;
+
+uint64_t count_field(const J &j, const char *key, uint64_t hi = max_count) {
+    const auto it = j.find(key);
+    if (it == j.end() || !it->is_number_integer() || *it < 0 || it->get<uint64_t>() > hi)
+        reject("range", "Missing or invalid token count");
+    return it->get<uint64_t>();
+}
+
+std::pair<uint64_t, S> uncompressed_tokens(const J &j) {
+    if (j.contains("estimated") == j.contains("messages"))
+        reject("estimate", "Provide either estimated or messages");
+    if (j.contains("estimated")) return {count_field(j, "estimated"), {}};
+
+    const auto &messages = list(j, "messages", 32768);
+    const auto &active = messages[resolved(messages).turns.back()];
+    // Borrow a possibly large text request. Only multipart content needs joining.
+    const auto body = active.find("content");
+    const auto *text = body == active.end() ? nullptr : body->get_ptr<const S *>();
+    const auto joined = text ? S{} : content(active);
+    const auto &query = text ? *text : joined;
+    const auto depth = resolved_depth(j, query);
+    uint64_t total = estimate(prompt(j, depth, query, false)) + 4;
+    for (const auto &message : messages)
+        total += charge(message);
+    return {total, depth};
+}
+
+J context_route(const J &j) {
+    const auto &routes = list(j, "routes", 256);
+    if (routes.empty()) reject("routes", "At least one route is required");
+    const auto budget = count_field(j, "budget", 4000000);
+    if (budget < 128) reject("range", "Input budget is too small");
+    const bool enabled = j.value("route_longer", false);
+    const auto [tokens, depth] = uncompressed_tokens(j);
+    const auto total = tokens + (j.contains("overhead") ? count_field(j, "overhead") : 0);
+    if (total > max_count) reject("range", "Combined token count is too large");
+    const auto desired = std::min(total, budget);
+
+    std::set<S> ids;
+    size_t index = 0;
+    uint64_t current_window = 0, current_input = 0, input = 0;
+    for (size_t i = 0; i < routes.size(); ++i) {
+        const auto &route = routes[i];
+        const auto id = field(route, "id");
+        if (id.empty() || !ids.insert(id).second)
+            reject("route_id", "Missing or repeated route ID");
+        const auto window = count_field(route, "window", 4000000);
+        const auto reserve = count_field(route, "reserve", 16777216);
+        const bool eligible = route.value("eligible", true);
+        const auto usable = window ? std::min(budget, window - std::min(window, reserve)) : budget;
+        if (i == 0) {
+            if (!eligible) reject("routes", "Current route must be eligible");
+            current_window = window;
+            current_input = input = usable;
+        } else if (!index && enabled && current_window && desired > current_input && eligible &&
+                   window > current_window && usable >= desired) {
+            // Keep validating later entries, but never replace the first match.
+            index = i;
+            input = usable;
+        }
+    }
+
+    const char *reason = "fit";
+    if (index) reason = "longer_window";
+    else if (!current_window) reason = "unknown_window";
+    else if (total > input) {
+        if (input == budget) reason = "budget_limit";
+        else reason = enabled ? "no_longer_fit" : "routing_disabled";
+    }
+    J result{{"index", index}, {"id", routes[index].at("id")}, {"input_budget", input},
+             {"current_input_budget", current_input}, {"estimated", total}, {"switched", index != 0},
+             {"needs_compaction", total > input}, {"reason", reason}};
+    if (!depth.empty()) result["depth"] = depth;
+    return result;
+}
+
+J prepare(const J &j) {
+    const auto &messages = list(j, "messages", 32768);
+    auto t = resolved(messages);
     const size_t active = t.turns.back(), first = t.turns.front();
     const size_t budget = bounded(j, "budget", 8192, 128, 4000000);
     const auto query = content(messages[active]);
     const auto lookup = retrieval_text(j, query);
-    const auto depth = depth_for(field(j, "depth", "auto"), query, j.value("research", false));
+    const auto depth = resolved_depth(j, query);
     const auto plain = prompt(j, depth, query, false);
     const auto contextual = prompt(j, depth, query, true);
     const size_t memory_limit = bounded(j, "memory_limit", depth == "low" ? 2 : 4, 0, 64);
@@ -999,6 +1137,12 @@ J merge(const J &j) {
 
 J process(const J &j) {
     const auto op = field(j, "op");
+    if (op == "context_route") return context_route(j);
+    if (op == "depth") {
+        if (!j.contains("query") || !j.at("query").is_string())
+            reject("type", "Expected a query string");
+        return {{"depth", resolved_depth(j, j.at("query").get_ref<const S &>())}};
+    }
     if (op == "prepare") return prepare(j);
     if (op == "advance") return advance(j);
     if (op == "retrieve" || op == "topic") return retrieve(j, op == "topic");

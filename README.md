@@ -6,6 +6,8 @@ Build a local chat loop in C++17. One C function prepares model input, checks to
 
 [Scoped recall](docs/integration.md#record-identifiers) keeps mixed letter-and-number identifiers intact and supports requests for multiple fields of a record.
 
+[Context routing](docs/integration.md#context-routing) can check the whole conversation before compaction. If you opt in and the current model runs out of room, the SDK suggests the first authorized model with a longer window that can fit the input within your budget.
+
 ![Prepare relevant context, resolve tools and produce a reply](assets/flow.en.svg)
 
 ## Prepare the next turn

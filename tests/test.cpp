@@ -54,11 +54,235 @@ static void boundary() {
     CHECK(invalid.dump().find("UNKNOWN_SENSITIVE_VALUE") == S::npos);
 }
 
+static void json_boundaries() {
+    auto packet = [](const S &value) {
+        const auto text = R"({"op":"progress","extra":)" + value + "}";
+        return decode(vey_agents(text.c_str()));
+    };
+    CHECK(packet(R"([{"a":1},{"a":2}])")["ok"] == true);
+    CHECK(packet(R"([{"a":1,"\u0061":2}])")["error"]["code"] == "duplicate_key");
+    CHECK(packet(R"({"x":1,"x":)")["error"]["code"] == "duplicate_key");
+    CHECK(packet(R"("\uD83D\uDE03")")["ok"] == true);
+    CHECK(packet(R"("\uD800")")["error"]["code"] == "format");
+    CHECK(packet("\"\xed\xa0\x80\"")["error"]["code"] == "format");
+    CHECK(packet("1e9999")["error"]["code"] == "format");
+    CHECK(packet("[]}")["error"]["code"] == "format");
+    CHECK(packet(S(63, '[') + "0" + S(63, ']'))["ok"] == true);
+    CHECK(packet(S(64, '[') + S(64, ']'))["ok"] == true);
+    CHECK(packet(S(64, '[') + "0" + S(64, ']'))["error"]["code"] == "nesting");
+    CHECK(packet(S(63, '[') + R"({"x":1})" + S(63, ']'))["error"]["code"] == "nesting");
+    S padded = R"({"op":"progress"})";
+    padded.resize(8 * 1024 * 1024, ' ');
+    CHECK(decode(vey_agents(padded.c_str()))["ok"] == true);
+    padded += ' ';
+    CHECK(decode(vey_agents(padded.c_str()))["error"]["code"] == "size");
+
+    // Object keys may repeat across siblings. Check the message boundary independently of bytes.
+    S rows = R"({"op":"context_route","budget":1000000,"messages":[)";
+    const S message = R"({"role":"user","content":"x"})";
+    const S suffix = R"(],"routes":[{"id":"test","window":0,"reserve":0}]})";
+    rows += message;
+    for (int i = 1; i < 32768; ++i)
+        rows += "," + message;
+    CHECK(decode(vey_agents((rows + suffix).c_str()))["ok"] == true);
+    rows += "," + message;
+    CHECK(decode(vey_agents((rows + suffix).c_str()))["error"]["code"] == "list");
+}
+
 static J user(const S &text) {
     return {{"role", "user"}, {"content", text}};
 }
 static J assistant(const S &text) {
     return {{"role", "assistant"}, {"content", text}};
+}
+
+static void context_routes() {
+    J q = J::parse(R"({
+      "op":"context_route","budget":1000000,"estimated":120001,
+      "routes":[
+        {"id":"current","window":128000,"reserve":8000},
+        {"id":"blocked","window":4000000,"reserve":0,"eligible":false},
+        {"id":"unknown","window":0,"reserve":0},
+        {"id":"shorter","window":127000,"reserve":0},
+        {"id":"equal","window":128000,"reserve":0},
+        {"id":"reserved","window":150000,"reserve":30000},
+        {"id":"first","window":1000000,"reserve":8000},
+        {"id":"largest","window":4000000,"reserve":0}
+      ]
+    })");
+    const J disabled{{"ok", true}, {"index", 0}, {"id", "current"}, {"estimated", 120001},
+                     {"input_budget", 120000}, {"switched", false}, {"needs_compaction", true},
+                     {"current_input_budget", 120000}, {"reason", "routing_disabled"}};
+    CHECK(call(q) == disabled);
+    q["route_longer"] = true;
+    q["estimated"] = 120000;
+    auto r = call(q);
+    CHECK(r["reason"] == "fit" && r["index"] == 0 && r["needs_compaction"] == false);
+    q["overhead"] = 1;
+    r = call(q);
+    CHECK(r["reason"] == "longer_window" && r["switched"] == true);
+    CHECK(r["index"] == 6 && r["id"] == "first" && r["input_budget"] == 992000);
+    CHECK(r["current_input_budget"] == 120000);
+    CHECK(r["estimated"] == 120001 && r["needs_compaction"] == false);
+    q["budget"] = 120000;
+    r = call(q);
+    CHECK(r["reason"] == "budget_limit" && r["index"] == 0 && r["needs_compaction"] == true);
+    q["budget"] = 992000;
+    q["estimated"] = 992000;
+    r = call(q);
+    CHECK(r["id"] == "first" && r["estimated"] == 992001 && r["needs_compaction"] == true);
+    q["budget"] = 4000000;
+    CHECK(call(q)["id"] == "largest");
+    q["routes"].erase(7);
+    r = call(q);
+    CHECK(r["reason"] == "no_longer_fit" && r["index"] == 0 && r["input_budget"] == 120000);
+    q["routes"][0]["window"] = 0;
+    r = call(q);
+    CHECK(r["reason"] == "unknown_window" && r["index"] == 0 && r["input_budget"] == 4000000);
+    q["routes"][0]["window"] = 128000;
+    q["routes"][0]["reserve"] = 16777216;
+    q["routes"].erase(q["routes"].begin() + 1, q["routes"].end());
+    q["estimated"] = 0;
+    r = call(q);
+    CHECK(r["input_budget"] == 0 && r["needs_compaction"] == true);
+    q["overhead"] = 0;
+    CHECK(call(q)["needs_compaction"] == false);
+    q["estimated"] = 9007199254740991ULL;
+    CHECK(call(q)["estimated"] == 9007199254740991ULL);
+    q["overhead"] = 1;
+    error(q, "range");
+}
+
+static void context_errors() {
+    J q = J::parse(R"({"op":"context_route","budget":128,"estimated":0,"route_longer":true,
+                        "routes":[{"id":"local","window":128,"reserve":0}]})");
+    auto test = [&](const J &patch, const char *code) {
+        J copy = q;
+        copy.update(patch);
+        error(copy, code);
+    };
+    for (const auto &bad : J::array({-1, 1.5, true, nullptr, "2", 9007199254740992ULL,
+                                     18446744073709551615ULL})) {
+        test({{"estimated", bad}}, "range");
+        test({{"overhead", bad}}, "range");
+    }
+    test({{"budget", 127}}, "range");
+    test({{"budget", 4000001}}, "range");
+    test({{"route_longer", 1}}, "format");
+    test({{"messages", J::array({user("hello")})}}, "estimate");
+    test({{"routes", J::array()}}, "routes");
+    auto missing = q;
+    missing.erase("budget");
+    error(missing, "range");
+    missing = q;
+    missing.erase("estimated");
+    error(missing, "estimate");
+    missing["messages"] = J::array();
+    error(missing, "messages");
+    missing["messages"].push_back(user("test"));
+    missing["tools"] = J::array();
+    error(missing, "format");
+    missing.erase("tools");
+    missing["messages"].push_back(J::parse(
+        R"({"role":"assistant","calls":[{"id":"p","name":"read","arguments":{}}]})"));
+    error(missing, "unresolved_tool");
+
+    for (auto key : {"window", "reserve", "id"}) {
+        auto copy = q;
+        copy["routes"][0].erase(key);
+        error(copy, S(key) == "id" ? "route_id" : "range");
+    }
+    auto &route = q["routes"][0];
+    route["eligible"] = 1;
+    error(q, "format");
+    route["eligible"] = false;
+    error(q, "routes");
+    route["eligible"] = true;
+    route["window"] = 4000001;
+    error(q, "range");
+    route["window"] = 128;
+    route["reserve"] = 16777217;
+    error(q, "range");
+    route["reserve"] = 0;
+    route["id"] = "";
+    error(q, "route_id");
+    route["id"] = "local";
+    q["estimated"] = 129;
+    q["budget"] = 256;
+    for (int i = 1; i < 256; ++i)
+        q["routes"].push_back({{"id", std::to_string(i)}, {"window", 256}, {"reserve", 0}});
+    CHECK(call(q)["index"] == 1);
+    q["routes"].back()["id"] = "local";
+    error(q, "route_id");
+    q["routes"].push_back(nullptr);
+    error(q, "list");
+}
+
+static void context_estimate() {
+    J q = J::parse(R"({
+      "op":"context_route","budget":1000000,"routes":[{"id":"current","window":0,"reserve":0}],
+      "instructions":"Check dates.","description":"guided","tools":true,"research":true,
+      "messages":[{"role":"system","content":"Use metric units."},
+        {"role":"user","content":"Earlier request"},
+        {"role":"assistant","content":"Earlier answer"},
+        {"role":"user","content":[{"type":"input_text","text":"Translate hello"},
+                                {"type":"input_image","image_url":"local-attachment"}]},
+        {"role":"assistant","calls":[{"id":"p","name":"read","arguments":{"x":42}}]},
+        {"role":"tool","tool_call_id":"p","content":"PRIVATE_MARKER"}]
+    })");
+    for (const char *depth : {"auto", "low", "medium", "high", "max"}) {
+        q["depth"] = depth;
+        q["op"] = "context_route";
+        auto plan = call(q);
+        CHECK(plan.dump().find("PRIVATE_MARKER") == S::npos);
+        q["op"] = "prepare";
+        auto prepared = call(q);
+        CHECK(prepared["omitted_messages"] == 0 && plan["estimated"] == prepared["estimated_tokens"]);
+        CHECK(plan["depth"] == prepared["depth"]);
+        CHECK(plan["depth"] == call({{"op", "depth"}, {"query", "Translate hello"},
+                                      {"depth", depth}, {"research", true}})["depth"]);
+    }
+    CHECK(call({{"op", "depth"}, {"query", "Translate hello"}})["depth"] == "low");
+    CHECK(call({{"op", "depth"}, {"query", S(1500, 'x')}})["depth"] == "medium");
+    CHECK(call({{"op", "depth"}, {"query", S(1501, 'x')}})["depth"] == "high");
+    error({{"op", "depth"}}, "type");
+    error({{"op", "depth"}, {"query", 42}}, "type");
+    error({{"op", "depth"}, {"query", "hello"}, {"depth", "invalid"}}, "depth");
+}
+
+static void million_token_history() {
+    J q = J::parse(R"({"op":"context_route","budget":1000000,"route_longer":true,
+        "routes":[{"id":"short","window":128000,"reserve":8000},
+                  {"id":"long","window":1048576,"reserve":48576}],"messages":[]})");
+    auto &history = q["messages"];
+    S block;
+    for (int i = 0; i < 320; ++i)
+        block += "File 123. 文件。資料。";
+    for (int i = 0; i < 200; ++i) {
+        history.push_back(user("Review " + std::to_string(i)));
+        history.push_back(assistant(i == 100 ? "KEEP_MIDDLE_MARKER " + block : block));
+    }
+    history.push_back(user("Summarize the records."));
+    // Three ASCII bytes add exactly one unit to the existing SDK estimate.
+    const auto base = call(q).at("estimated").get<size_t>();
+    CHECK(base < 1000000);
+    history[1]["content"].get_ref<S &>().append(3 * (1000000 - base), 'x');
+    const auto plan = call(q);
+    CHECK(plan.at("id") == "long" && plan.at("input_budget") == 1000000);
+    CHECK(plan.at("estimated") == 1000000 && plan.at("needs_compaction") == false);
+    q["op"] = "prepare";
+    q["budget"] = plan.at("input_budget");
+    auto full = call(q);
+    CHECK(full.at("estimated_tokens") == plan.at("estimated") && full.at("omitted_messages") == 0);
+    CHECK(full.at("messages") == history);
+    CHECK(full.at("messages")[201]["content"].get<S>().find("KEEP_MIDDLE_MARKER") == 0);
+    q["budget"] = 120000;
+    auto compact = call(q);
+    CHECK(compact.at("omitted_messages") > 0 && compact.at("estimated_tokens") <= 120000);
+    const auto last = compact.at("messages").back()["content"].get<S>();
+    const auto query = history.back()["content"].get<S>();
+    CHECK(last.size() >= query.size() && last.substr(last.size() - query.size()) == query);
+    CHECK(compact.dump().find("KEEP_MIDDLE_MARKER") == S::npos);
 }
 
 static void prepare_and_memory() {
@@ -411,6 +635,11 @@ static void localized_return_literals() {
 }
 
 int main() {
+    json_boundaries();
+    context_routes();
+    context_errors();
+    context_estimate();
+    million_token_history();
     localized_return_literals();
     keyed_recall();
     output_constraints();
