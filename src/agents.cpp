@@ -281,6 +281,93 @@ int relative_day(const S &text) {
     return yesterday | today | tomorrow;
 }
 
+// Keep output constraints out of lexical ranking. Apply this only to a bounded
+// copy, never to the conversation or the instructions sent to the provider.
+S retrieval_text(const J &request, const S &original) {
+    if (request.contains("retrieval_query")) return clip(field(request, "retrieval_query"), 4096);
+    auto copy = clip(original, 4096);
+    auto normalized = lower(copy);
+    const auto blank = [&](size_t start, size_t end) {
+        std::fill(copy.begin() + start, copy.begin() + end, ' ');
+    };
+    auto begin = size_t{0};
+    while (begin < normalized.size()) {
+        size_t end = begin;
+        while (end < normalized.size()) {
+            unsigned char c = static_cast<unsigned char>(normalized[end]);
+            if (c == '.' || c == '!' || c == '?' || c == '\n' || c == ';' || c == ',' ||
+                (c >= 0x80 &&
+                 (normalized.compare(end, 3, "。") == 0 || normalized.compare(end, 3, "？") == 0 ||
+                  normalized.compare(end, 3, "！") == 0 || normalized.compare(end, 3, "；") == 0 ||
+                  normalized.compare(end, 3, "，") == 0)))
+                break;
+            ++end;
+        }
+        size_t start = begin;
+        while (start < end && (normalized[start] == ' ' || normalized[start] == '\t'))
+            ++start;
+        const auto phrase = normalized.substr(start, end - start);
+        // A complete question or subject is still needed. Do not suppress the
+        // first clause, bare acronyms, entity names or invoice numbers.
+        if (begin > 0 && !phrase.empty() && phrase.size() <= 224) {
+            const auto begins = [&](std::initializer_list<const char *> terms) {
+                for (auto t : terms)
+                    if (phrase.rfind(t, 0) == 0) return true;
+                return false;
+            };
+            const bool format = contains_any(
+                phrase, {"only",     "format", "characters", "words",  "digits", "characters or fewer",
+                         "数字",     "字以内", "个字",       "字内",   "半角",   "格式",
+                         "只答",     "仅答",   "只回复",     "仅回复", "只输出", "だけ",
+                         "文字以内", "のみ",   "以内",       "形式",   "简答",   "簡潔",
+                         "のみで"});
+            const bool verb = contains_any(phrase, {"respond", "answer", "reply", "return", "output",
+                                                    "say ", "print ", "write ", "format", "答", "回复",
+                                                    "回答", "输出", "出力", "返信", "返し"});
+            const bool condition = begins({"if ", "otherwise ", "when missing", "若", "如缺", "如果",
+                                           "没有", "信息不足", "资料不足", "数据不足", "要是", "不明",
+                                           "情報が", "必要な情報", "わからな", "不足", "足りな"});
+            const bool instruction = begins(
+                {"reply ", "respond ", "answer ", "return ", "output ", "say ", "write ", "print ",
+                 "use ",   "in ",      "please ", "only ",   "只",      "仅",   "请",     "用",
+                 "以",     "不要",     "形式",    "半角",    "数字",    "回答"});
+            bool constant = false, upper = false, digit = false;
+            for (size_t k = start; k <= end; k++) {
+                char c = k < end ? copy[k] : ' ';
+                bool a = c >= 'A' && c <= 'Z';
+                bool b = c >= '0' && c <= '9';
+                if (a) {
+                    constant = constant || upper;
+                    upper = true;
+                } else
+                    upper = false;
+                digit = digit || b;
+            }
+            const bool lengthRule = digit && contains_any(phrase, {"word", "character", "个字", "字内",
+                                                                   "字以内", "文字以内", "以内"});
+            const bool plainFormat =
+                begins({"reply only ", "respond only ", "answer only ", "return only ", "output only ",
+                        "reply with only ", "respond with only ", "只答", "仅答", "只输出", "只回复",
+                        "请只答", "请只回复", "仅回复", "用半角", "半角数字"});
+            const bool specificSubject =
+                contains_any(phrase, {" for ", " about ", " of ", " regarding ", "关于", "有关",
+                                      "の合計", "の費用"});
+            if (!specificSubject &&
+                ((condition && verb && (format || constant)) ||
+                 (instruction && (lengthRule || plainFormat ||
+                                  (verb && constant &&
+                                   contains_any(phrase, {"json", "yaml", "xml", "csv", "format", "text",
+                                                         "数字", "形式", "输出", "回复"})))))) {
+                blank(start, end);
+            }
+        }
+        begin = end < normalized.size()
+                    ? end + (static_cast<unsigned char>(normalized[end]) >= 0x80 ? 3 : 1)
+                    : end;
+    }
+    return copy;
+}
+
 struct Ranked {
     const J *record;
     double score;
@@ -411,7 +498,7 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
 }
 
 J retrieve(const J &j, bool topic) {
-    const S query = field(j, "query");
+    const S query = retrieval_text(j, field(j, "query"));
     auto ranked = rank_records(j, query, topic ? "topics" : "memories");
     if (topic) {
         auto words = terms(clip(query, 4096));
@@ -562,6 +649,7 @@ J prepare(const J &j) {
     const size_t active = t.turns.back(), first = t.turns.front();
     const size_t budget = bounded(j, "budget", 8192, 128, 4000000);
     const auto query = content(messages[active]);
+    const auto lookup = retrieval_text(j, query);
     const auto depth = depth_for(field(j, "depth", "auto"), query, j.value("research", false));
     const auto plain = prompt(j, depth, query, false);
     const auto contextual = prompt(j, depth, query, true);
@@ -594,7 +682,7 @@ J prepare(const J &j) {
         return false;
     };
     if (memory_limit && available > 64) {
-        auto ranked = rank_records(j, query, "memories", depth == "low" ? "precise" : "balanced");
+        auto ranked = rank_records(j, lookup, "memories", depth == "low" ? "precise" : "balanced");
         for (const auto &e : ranked) {
             if (used.size() >= memory_limit) break;
             const auto &text = e.record->at("text").get_ref<const S &>();
@@ -614,7 +702,7 @@ J prepare(const J &j) {
             const auto opening = content(messages[first]);
             if (!opening.empty())
                 insert("earlier_request", clip(opening, 480), std::min(available, cost + budget / 10));
-            const auto q = terms(clip(query, 2048));
+            const auto q = terms(clip(lookup, 2048));
             size_t best = 0, overlap = 0;
             for (auto i : t.turns)
                 if (i > first && i < active) {

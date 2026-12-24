@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 · 2026-12-24 UTC
+
+- Prevent short output-format instructions from becoming retrieval subjects. Keep the exact model request and depth rules intact. Add a host-selected retrieval-only query. No ABI change.
+- Reproduced a missing-fare case with untagged Chinese messages. Added negative controls for real named entities and order numbers. The precise retrieval fixture still matches all 16 expected sets. Historical API results describe revision `eb55758`.
+
 ## 1.0.0 · 2026-12-24 UTC
 
 - Added a C++17 runtime and owned UTF-8 JSON C interface.

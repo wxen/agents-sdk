@@ -46,3 +46,9 @@ Pass `{"op":"progress","locale":"en","events":[{"type":"result","label":"Compare
 ## Evidence attribution
 
 Keep a separate host mapping between source IDs and verified URLs or immutable document references. For each successful worker, populate `reports[].sources` with the applicable verified identifiers. The merge result contains a deduplicated `source_ids` array. Its model-facing messages omit internal worker IDs. Compare proposed citations with the source map and check support in the original records before presenting a claim. A matching ID alone cannot establish that a source supports a statement.
+
+## Retrieval-only query
+
+As of 1.0.1, an optional `retrieval_query` string in `prepare`, `retrieve` or `topic` gives the host a way to rank authorized data against a shorter subject. Use a trusted, unambiguous subject such as a conversation topic selected by the user. Do not let a tool choose its own retrieval scope. The override does not change model input instructions, effort selection, role hierarchy, token limits, or the user's actual question. It does not authorize more data.
+
+Without an override, ranking ignores short, clearly separate formatting clauses in English, Chinese and Japanese. This prevents an uppercase fallback answer or an output word limit from hiding the requested project. Ordinary acronyms, names and invoice numbers remain important for disambiguation. This is a heuristic, not an entity recognizer. Scope, expiration and pinning should still be checked before ranking. A pinned memory can consume a limited slot. Validate end-to-end recall on the application's actual message window.

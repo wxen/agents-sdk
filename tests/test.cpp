@@ -249,7 +249,54 @@ static void reporting_and_research() {
     error(merge, "worker");
 }
 
+static void output_constraints() {
+    const auto rows =
+        J::array({J{{"id", "first"}, {"text", "青舟社渡船预约共成人九名，学生十四名。"}},
+                  J{{"id", "second"}, {"text", "青舟社渡船预约票价成人三十元，学生十八元。"}}});
+    const S question = "青舟社渡船预约的总金额是多少？";
+    for (S modifier : {"", "资料不足时只答 MISSING_TOTAL。", "只输出 NOT_FOUND。", "请用 JSON 回复。",
+                       "用 50 个字回答。", "不明なら UNAVAILABLE と答えてください。",
+                       "Reply only INCOMPLETE.", "Return only YAML.", "Use 40 words or fewer."}) {
+        J request = {{"op", "retrieve"},
+                     {"query", question + modifier},
+                     {"memories", rows},
+                     {"memory_mode", "precise"}};
+        CHECK(call(request)["records"].size() == 2);
+        request["memory_mode"] = "balanced";
+        CHECK(call(request)["records"].size() == 2);
+    }
+    auto testMatch = [](const S &question, const S &entry) {
+        return call({{"op", "retrieve"},
+                     {"query", question},
+                     {"memory_mode", "precise"},
+                     {"memories", J::array({J{{"id", "one"}, {"text", entry}}})}})["records"]
+            .size();
+    };
+    CHECK(testMatch("Find the hotel in Berlin. Reply only JSON.", "Paris hotel reservation") == 0);
+    CHECK(testMatch("Recall invoice 718. Use 50 words or fewer.", "Invoice 712 was paid.") == 0);
+    CHECK(testMatch("Inspect Project UNKNOWN. Respond only YES.", "Project ALPHA has a report.") == 0);
+    CHECK(testMatch("Show the NASA launch. Return only CSV.", "ESA launch schedule") == 0);
+    CHECK(testMatch("Show the NASA launch. Return only CSV.", "NASA launch date") == 1);
+    CHECK(testMatch("How much? Return only the price for Berlin.", "Berlin price list") == 1);
+    CHECK(testMatch("How much? Return only the price for Berlin.", "Paris price list") == 0);
+    CHECK(testMatch("What is the cost of summer travel? Return only JSON.",
+                    "Summer travel cost is fixed.") == 1);
+    J q = {{"op", "prepare"},
+           {"depth", "low"},
+           {"messages", J::array({user("What is the rate? Reply only CODE.")})},
+           {"retrieval_query", "青舟社渡船预约"},
+           {"memories", rows}};
+    auto response = call(q);
+    CHECK(response["used_memories"].size() == 2);
+    auto text = response["messages"].back()["content"].get<S>();
+    CHECK(text.find("What is the rate? Reply only CODE.") != S::npos);
+    CHECK(response["system"].get<S>().find("青舟社") == S::npos);
+    q["retrieval_query"] = J::array();
+    error(q, "type");
+}
+
 int main() {
+    output_constraints();
     boundary();
     prepare_and_memory();
     tool_transactions();
