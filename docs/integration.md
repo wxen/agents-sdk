@@ -60,3 +60,9 @@ Version 1.0.2 shares [a small C++17 matcher](../include/vey/record_keys.hpp) bet
 The precise and balanced policies check ordinary notes against the complete key in the title, body or tags. Pinned records have a separate priority rule. Multiple requested fields can retain a complementary match below the usual relative cutoff. Limits on record count, individual size and the final context still apply. Broad retrieval does not enforce this key filter. Disable or expire records at the host before sending candidates. A pin never grants permission to recall a record from another scope.
 
 The heuristic can interpret a product name containing a number as an identifier. It can also miss short, numeric-only, non-ASCII or differently punctuated codes. Keep an explicit notebook search for the user. Conflicting records with different IDs can coexist. Use a stable ID and an updated revision when correcting a durable fact. Verify the visible request on the actual host in addition to running this library's tests.
+
+## Localized answer instructions
+
+Starting with 1.0.3, the implicit lookup query recognizes certain Japanese instructions such as `記録がなければ UNAVAILABLE とだけ答えてください。` and Chinese clauses such as `查不到就只答 NONE。`. The matcher masks the uppercase return word in a trailing conditional for retrieval. An ordinary name or product ID can still be a search anchor. For a single Japanese question with a long formatting suffix, the SDK can prioritize the subject over the formatting instructions inside the twelve-key shortlist. An explicit `retrieval_query` bypasses these transformations.
+
+The host should still enforce record ownership, consent, expiry, deletion and the selected budget when reading the candidate pool. Relevant notes can disagree. Show source notes for inspection and allow a person to correct or disable stale records. Retrieval alone cannot establish which claim is current.

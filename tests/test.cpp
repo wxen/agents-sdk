@@ -359,7 +359,59 @@ static void keyed_recall() {
     CHECK(call(q)["used_memories"] == J::array({"guide"}));
 }
 
+static void localized_return_literals() {
+    const S subject = "糸車の脚の素材は何ですか？";
+    const S style = "手元にある記録の単語だけで答えてください。";
+    const auto notes = J::array({J{{"id","wheel"},{"text","糸車の脚の素材は杉です。"}}});
+    for (const S suffix : {"記録がなければ UNAVAILABLE とだけ答えてください。",
+                           "見つからない場合は NONE を返してください。",
+                           "なければ、OUT_42 と回答してください。",
+                           "メモにないなら「NOT_FOUND」と出力してください。"}) {
+        const auto question = subject + style + suffix;
+        const auto hints = call({{"op","topic"},{"query",question}}).at("keywords");
+        CHECK(hints.size()<=12 && hints.dump().find("糸車")!=S::npos);
+        CHECK(hints.dump().find("out_42")==S::npos);
+        auto prep = call({{"op","prepare"},{"messages",J::array({user(question)})},
+                          {"memories",notes},{"memory_mode","precise"}});
+        CHECK(prep["used_memories"]==J::array({"wheel"}));
+        const auto text=prep["messages"][0]["content"].get<S>();
+        CHECK(text.substr(text.size()-question.size())==question);
+        CHECK(prep["system"].get<S>().find("杉")==S::npos);
+    }
+    auto query = subject + "記録がなければ MARBLE の素材だけ答えてください。";
+    auto request = J{{"op","retrieve"},{"query",query},{"memories",notes},{"memory_mode","precise"}};
+    CHECK(call(request)["records"].empty());
+    request["query"] = subject + "作品 MARBLE と答えた人がいなければ再確認。";
+    CHECK(call(request)["records"].empty());
+    request["query"] = "記録がなければ MARBLE と答えてください。糸車の素材は？";
+    CHECK(call(request)["records"].empty());
+    request["query"] = subject;
+    request["retrieval_query"] = subject + "記載がなければ MARBLE と答えてください。";
+    CHECK(call(request)["records"].empty());
+    const auto names = call({{"op","topic"},{"query",subject + style + "対象は MARBLE のみで答えてください。"}});
+    CHECK(names["keywords"].dump().find("marble")!=S::npos);
+
+    const S zh = "帆板画室的窗帘花纹是什么？";
+    request.erase("retrieval_query");
+    request["memories"] = J::array({J{{"id","fabric"},{"text","帆板画室的窗帘花纹是圆点。"}}});
+    for (const S suffix : {"不清楚就只答 UNSET。", "缺少依据则只回复 OMIT_9。",
+                           "资料没说时仅输出 NONE。", "查不出时仅答 ABSENT   。"}) {
+        request["query"] = zh + suffix;
+        CHECK(call(request)["used_memories"] == J::array({"fabric"}));
+    }
+    for (const S suffix : {"请回答梧桐组 ORBIT。", "不清楚就只答 ORBIT 的颜色。",
+                           "上周我只答 ORBIT。", "查不到 ORBIT 就只答 NO_DATA。"}) {
+        request["query"] = zh + suffix;
+        CHECK(call(request)["used_memories"].empty());
+    }
+    request["query"] = "不清楚就只答 ORBIT。" + zh;
+    CHECK(call(request)["used_memories"].empty());
+    request["retrieval_query"] = zh + "不清楚就只答 ORBIT。";
+    CHECK(call(request)["used_memories"].empty());
+}
+
 int main() {
+    localized_return_literals();
     keyed_recall();
     output_constraints();
     boundary();

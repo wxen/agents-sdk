@@ -360,6 +360,53 @@ S retrieval_text(const J &request, const S &original) {
                                    contains_any(phrase, {"json", "yaml", "xml", "csv", "format", "text",
                                                          "数字", "形式", "输出", "回复"})))))) {
                 blank(start, end);
+            } else if (verb && constant) {
+                // Compact Chinese conditionals can place a return-only directive
+                // after a consequence particle. Require a bare terminal literal.
+                size_t tail = end;
+                while (tail > start && (copy[tail - 1] == ' ' || copy[tail - 1] == '\t')) --tail;
+                auto token = tail;
+                while (token > start && ((copy[token - 1] >= 'A' && copy[token - 1] <= 'Z') ||
+                       (copy[token - 1] >= '0' && copy[token - 1] <= '9') ||
+                       copy[token - 1] == '_' || copy[token - 1] == '-')) --token;
+                if (tail - token >= 2 && tail - token <= 80 && copy[token] >= 'A' && copy[token] <= 'Z') {
+                    auto pos = token;
+                    while (pos > start && (copy[pos - 1] == ' ' || copy[pos - 1] == '\t')) --pos;
+                    for (const auto *directive : {"只答", "仅答", "只输出", "仅输出", "只回复", "仅回复"}) {
+                        const auto n = std::strlen(directive);
+                        if (pos >= start + n + 3 && copy.compare(pos - n, n, directive) == 0 &&
+                            contains_any(copy.substr(pos - n - 3, 3), {"就", "则", "时"}))
+                            blank(token, tail);
+                    }
+                }
+                // A failure literal in a Japanese conditional can otherwise act
+                // as a name or ID. Only mask the literal, never the subject.
+                for (const auto *suffix : {"なければ", "ないなら", "ない場合", "なかったら", "ないとき", "ない時"}) {
+                    const auto at = phrase.rfind(suffix);
+                    if (at == S::npos) continue;
+                    size_t p = start + at + std::strlen(suffix);
+                    auto skip = [&](const char *token) {
+                        const auto n = std::strlen(token);
+                        if (p + n <= end && copy.compare(p, n, token) == 0) p += n;
+                    };
+                    skip("は");
+                    skip("、");
+                    while (p < end && (copy[p] == ' ' || copy[p] == '\t')) ++p;
+                    skip("「");
+                    skip("『");
+                    if (p == end || copy[p] < 'A' || copy[p] > 'Z') continue;
+                    const size_t first = p++;
+                    while (p < end && ((copy[p] >= 'A' && copy[p] <= 'Z') ||
+                           (copy[p] >= '0' && copy[p] <= '9') || copy[p] == '_' || copy[p] == '-')) ++p;
+                    const size_t last = p;
+                    if (last - first < 2 || last - first > 80) continue;
+                    skip("」");
+                    skip("』");
+                    while (p < end && (copy[p] == ' ' || copy[p] == '\t')) ++p;
+                    for (const auto *output : {"と答え", "とだけ答え", "と回答し", "とだけ回答し",
+                                               "を返し", "と出力し", "とだけ出力し", "と返信し"})
+                        if (copy.compare(p, std::strlen(output), output) == 0) blank(first, last);
+                }
             }
         }
         begin = end < normalized.size()
@@ -574,6 +621,19 @@ J retrieve(const J &j, bool topic) {
             keys.push_back(key);
             for (const auto &part : terms(key))
                 if (vey::record_keys::identifier(part)) words.erase(part);
+        }
+        // The sorted 12-key shortlist can fill up with Japanese answer
+        // directions. Reserve space for the question itself before the suffix.
+        const auto end = std::min(query.find('?'), query.find("？"));
+        if (!j.contains("retrieval_query") && keys.size() + words.size() > 12 && end != S::npos) {
+            const auto tail = query.substr(end + (query[end] == '?' ? 1 : 3));
+            const bool named = std::any_of(tail.begin(), tail.end(), [](char c) { return c >= 'A' && c <= 'Z'; });
+            if (!named && !contains_any(tail, {"?", "？"}) && contains_any(tail, {"答", "返し", "出力", "返信"}) &&
+                contains_any(tail, {"だけ", "のみ", "なければ", "ないなら", "ない場合", "なかったら",
+                                    "ないとき", "ない時"})) {
+                for (const auto &term : terms(query.substr(0, end)))
+                    if (keys.size() < 12 && words.erase(term)) keys.push_back(term);
+            }
         }
         for (const auto &term : words)
             if (keys.size() < 12) keys.push_back(term);

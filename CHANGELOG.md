@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 · 2026-12-24 UTC
 
-- 2026-12-24 UTC — Add read-only CMake and CTest jobs for Linux, Apple Clang and MSVC, including a separate C consumer and the offline malformed-input probe.
+- Keep Japanese subject terms in a crowded shortlist. Mask narrowly defined Japanese and Chinese fallback literals on the retrieval copy only. Keep model messages, explicit retrieval queries, permission checks, thresholds, budgets and the C ABI unchanged.
+- Add localized name, identifier and query preservation checks. Cover 1,118 contract assertions in the SDK suite.
+- Add read-only CMake and CTest jobs for Linux, Apple Clang and MSVC, including a separate C consumer and the offline malformed-input probe.
 
 ## 1.0.2 · 2026-12-24 UTC
 
