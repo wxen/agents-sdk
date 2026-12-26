@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check time, cumulative model usage, batch and continuation limits for explicitly extended main turns. Rebuild capability descriptions after a route change.
+
 - Support decision and attribution instructions as stable profiles. The same profile participates in preparation and capacity checks.
 
 - Add a local research planner that can recommend zero preliminary jobs.

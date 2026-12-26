@@ -860,8 +860,8 @@ Transcript inspect(const J &messages) {
         }
         if (role != "assistant") reject("role", "Unsupported transcript role");
         const char *key = m.contains("calls") ? "calls" : "tool_calls";
-        if (!m.contains(key) || m.at(key).is_null()) continue;
         if (m.contains("calls") && m.contains("tool_calls")) reject("call", "Ambiguous call format");
+        if (!m.contains(key) || m.at(key).is_null()) continue;
         const auto &calls = list(m, key, 128);
         if (calls.empty()) continue;
         ++t.rounds;
@@ -945,6 +945,87 @@ uint64_t count_field(const J &j, const char *key, uint64_t hi = max_count) {
     if (it == j.end() || !it->is_number_integer() || *it < 0 || it->get<uint64_t>() > hi)
         reject("range", "Missing or invalid token count");
     return it->get<uint64_t>();
+}
+
+// A projection of a single opted-in main turn. The host owns the clock,
+// provider receipts and cancellation. No reply content or account state
+// is retained in the planner, and a budget never requests another step.
+J turn_budget(const J &j) {
+    const auto total = count_field(j, "total", 262144);
+    if (total != 32768 && total != 65536 && total != 131072 && total != 262144)
+        reject("range", "Unsupported sustained token budget");
+    const auto minutes = bounded(j, "minutes", 60, 15, 120);
+    if (minutes != 15 && minutes != 30 && minutes != 60 && minutes != 120)
+        reject("range", "Unsupported time budget");
+    const auto rounds = bounded(j, "rounds", 32, 0, 64);
+    const auto read = [&](const char *name, uint64_t hi = max_count) {
+        return j.contains(name) ? count_field(j, name, hi) : uint64_t(0);
+    };
+    const auto window = read("window", 4000000);
+    const auto ordinary = uint64_t(bounded(j, "normal_output", 8192, 1, 16777216));
+    const auto fixed = read("custom_output", 16777216);
+    const auto budget_ms = uint64_t(minutes) * 60000;
+    const auto elapsed = read("elapsed_ms"), spent = read("spent");
+    const auto left = total - std::min(spent, total);
+    const auto ms = budget_ms - std::min(elapsed, budget_ms);
+    const auto requests = read("requests"), batches = read("batches"), resumes = read("resumes");
+    const auto calls = read("calls");
+    const bool resuming = j.value("resuming", false);
+    constexpr uint64_t max_resumes = 8;
+    const auto max_requests = uint64_t(rounds) + 1 + max_resumes;
+    const auto provider = field(j, "provider");
+    auto model = lower(field(j, "model"));
+    if (provider.empty() || model.empty() || provider.size() > 64 || model.size() > 256)
+        reject("model", "A bounded provider and model are required");
+    if (model.size() > 9 && model[model.size()-9] == '-' &&
+        std::all_of(model.end()-8,model.end(),[](char c) { return c >= '0' && c <= '9'; }))
+        model.resize(model.size()-9);
+    static const std::set<S> claude{
+        "claude-opus-4-6","claude-sonnet-4-6","claude-opus-4-7","claude-opus-4-8",
+        "claude-opus-5","claude-opus-5-5","claude-opus-5-6","claude-haiku-5-5",
+        "claude-sonnet-5","claude-sonnet-5-5","claude-sonnet-5-6","claude-fable-5",
+        "claude-fable-5-1","claude-fable-5-2","claude-mythos-5","claude-mythos-5-1","claude-mythos-5-2"};
+    static const std::set<S> openai{
+        "gpt-5","gpt-5.1","gpt-5.2","gpt-5.4","gpt-5.5","gpt-6-luna","gpt-6.1-terra","gpt-6.3-astra"};
+    const bool standard = j.value("standard", true);
+    const bool flash = standard && provider == "deepseek" &&
+        (model == "deepseek-flash" || model == "deepseek-v4-flash" || model == "deepseek-v4-pro");
+    const bool messages = standard && provider == "anthropic" && claude.count(model);
+    const bool responses = standard && (provider == "openai-responses" || provider == "openai") && openai.count(model);
+    S effort = field(j, "effort", "auto");
+    if (effort == "auto") effort = (flash || messages) ? "max" : "high";
+    if (effort != "low" && effort != "medium" && effort != "high" && effort != "max" && effort != "xhigh")
+        reject("depth", "Unsupported sustained effort");
+
+    // A service override is binding. Never let it silently override the
+    // user's remaining total or give an unknown deployment a new ceiling.
+    const auto base = flash || messages || responses ? uint64_t(65536) : ordinary;
+    const auto capacity = window ? std::min(base, window / 4) : base;
+    const auto cap = fixed ? fixed : std::min(left, capacity);
+    S reason;
+    if (j.value("cancelled", false)) reason = "cancelled";
+    else if (!ms) reason = "time_limit";
+    else if (!cap || cap > left || (fixed && window && (fixed >= window || window-fixed < 128)))
+        reason = "token_limit";
+    else if (resumes > max_resumes || (resuming && resumes == max_resumes)) reason = "resume_limit";
+    else if (batches > uint64_t(rounds)) reason = "round_limit";
+    else if (calls > 128) reason = "call_limit";
+    else if (requests >= max_requests) reason = "request_limit";
+    else if (requests && (!j.contains("spent") || !j.contains("elapsed_ms"))) reason = "missing_usage";
+    else if (batches > requests || (resumes && (resumes >= requests || provider != "anthropic")) ||
+             batches + resumes > requests || (j.contains("calls") && (batches > calls || (calls && !batches))))
+        reason = "invalid_counts";
+    else if (resuming && (!requests || provider != "anthropic" || batches + resumes >= requests))
+        reject("resume", "A resume needs a paused Messages response");
+    const bool active = reason.empty();
+    // This decision does not confer authority and never executes a call.
+    // The available client tools must still satisfy the user and recipient.
+    const bool operations = active && ms >= 1000 && calls < 128 && batches < uint64_t(rounds) &&
+        requests + 1 < max_requests && left > 512 && (!fixed || left >= fixed * 2);
+    return {{"action", active ? "request" : "stop"}, {"reason", reason}, {"effort", effort},
+            {"max_tokens", active ? cap : uint64_t(0)}, {"remaining_tokens", left}, {"remaining_ms", ms},
+            {"allow_tools", operations}, {"round_limit", rounds}, {"call_limit", 128},
+            {"request_limit", max_requests}, {"resume_limit", max_resumes}};
 }
 
 std::pair<uint64_t, S> uncompressed_tokens(const J &j) {
@@ -1239,12 +1320,19 @@ J merge(const J &j) {
 
 J process(const J &j) {
     const auto op = field(j, "op");
+    if (op == "turn_budget") return turn_budget(j);
     if (op == "context_route") return context_route(j);
     if (op == "research_plan") return research_plan(j);
     if (op == "depth") {
         if (!j.contains("query") || !j.at("query").is_string())
             reject("type", "Expected a query string");
         return {{"depth", resolved_depth(j, j.at("query").get_ref<const S &>())}};
+    }
+    if (op == "instructions") {
+        if (!j.value("stable_prefix", false))
+            reject("instruction_profile", "A stable prefix is required");
+        const auto query = field(j, "query");
+        return {{"system",prompt(j, resolved_depth(j,query), query, false)}};
     }
     if (op == "prepare") return prepare(j);
     if (op == "advance") return advance(j);

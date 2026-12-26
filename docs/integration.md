@@ -139,3 +139,39 @@ Ordinary low and high requests share a prefix when settings and enabled capabili
 ### Choosing the wording
 
 For stable preparation, pass the same optional `instruction_profile` to context estimation and message preparation. The default `decision` profile emphasizes the premise, the alternative most likely to matter, and the limits of a source. The `attribution` profile calls attention to who supplied each detail and what changed. Both preserve the user's format, condition the tool paragraph on actual access, and apply the same custom instructions and optional progress rules. The host chooses one profile for a turn. Do not infer either a higher reasoning effort or a larger model window from this wording. An unrecognized profile is rejected on the stable path.
+
+## Main-turn time and output budgets
+
+The `turn_budget` operation is a local, stateless check for an explicitly enabled long turn. Use it in preflight, at each provider request and before releasing a proposed operation. A normal answer ends immediately. Neither a remaining allowance nor an elapsed interval asks the model to generate an additional response.
+
+```json
+{
+  "op": "turn_budget",
+  "total": 65536,
+  "minutes": 60,
+  "rounds": 32,
+  "provider": "anthropic",
+  "model": "claude-sonnet-5-6",
+  "standard": true,
+  "window": 1000000,
+  "normal_output": 8192,
+  "custom_output": 0,
+  "effort": "auto",
+  "spent": 1834,
+  "elapsed_ms": 20100,
+  "requests": 2,
+  "batches": 1,
+  "calls": 2,
+  "resumes": 0,
+  "resuming": true
+}
+```
+
+- `total` accepts 32768, 65536, 131072 or 262144 output tokens, including reported thinking. Input, tool services, separate workers, optional narration and auxiliary calls have independent charges. The allowed minute limits are 15, 30, 60 and 120. The tool batch cap ranges from zero to 64. At most 128 executed client calls and eight authorized provider resumptions fit in one turn.
+- Pass `standard: false` for other gateways. The SDK does not see a URL here. Known models can reserve up to 65536 tokens per request, bounded by the remaining total and a quarter of a declared window. A fixed provider override cannot silently exceed remaining space. A smaller output allowance can leave room for more calls. Respect an explicitly selected effort. With automatic effort, long turns use max on supported first-party Flash and Messages profiles and high otherwise. Verify the actual serialized settings separately.
+- Use the host's own monotonic clock, issued-request counter, prior batch and operation counts and trustworthy output usage. After the first request, `spent` and `elapsed_ms` are required. A missing output receipt prevents further work. Do not infer zero. Maintain monotonicity in the host, including across local context reduction. A stopped, completed or cancelled exchange cannot be revived with a reset counter.
+- Check `action` before using `max_tokens`. A stop has a machine-readable reason and a zero output allowance. `allow_tools` is a ceiling for the next proposal. Reserve the entire returned batch and confirm there is still time for follow-up before executing even the first operation. Keep the validated provider schema frozen during a protocol continuation. A final request can be needed to present evidence after the last authorized batch. No new client action may start then.
+- Only an actual provider pause and matching exchange state can request a resume. Use the same model, endpoint, key revision and eligible evidence. A length stop without matching provider support remains incomplete. Never manufacture a user continuation, execute partial tool arguments, count a replayed text fragment twice or use the budget projection to authorize data transfer.
+- Enforce wall time during transport, approval and tools as well. Settings changes and source revocation must cancel or invalidate work. On failure preserve visible partial content separately and do not turn it into an automatic memory, a successful answer or a reason to replay a charge.
+
+`instructions` reconstructs the stable system text from the approved profile, depth, description, instructions and current bound tool names. It requires `stable_prefix: true`. This is useful when a permitted route change removes functions. It cannot add a capability, change a budget or replace transcript validation.

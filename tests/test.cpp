@@ -373,6 +373,9 @@ static void tool_transactions() {
     CHECK(out["action"] == "tools");
     CHECK(out["pending"][0]["id"] == "b");
     CHECK(out["pending"][1]["id"] == "a");
+    auto both=q;
+    both["messages"][1]["calls"]=nullptr;
+    error(both,"call");
     q["op"] = "prepare";
     error(q, "unresolved_tool");
     q["op"] = "advance";
@@ -655,6 +658,17 @@ static void conversation_contract() {
     CHECK(prefix.find("web_search")!=S::npos && prefix.find("local_time")!=S::npos);
     CHECK(prefix.find("bad_endpoint")==S::npos);
     CHECK(prefix.find("Separate what follows")!=S::npos);
+    auto rebuilt=input;
+    rebuilt["op"]="instructions";
+    rebuilt.erase("messages");
+    CHECK(call(rebuilt).at("system")==prefix);
+    rebuilt["available_tools"]=J::array({"calculate"});
+    const auto bound=call(rebuilt).at("system").get<S>();
+    CHECK(bound.find("web_search")==S::npos && bound.find("calculate")!=S::npos);
+    rebuilt["tools"]=false;
+    CHECK(call(rebuilt).at("system").get<S>().find("calculate")==S::npos);
+    rebuilt.erase("stable_prefix");
+    CHECK(!call(rebuilt).at("ok").get<bool>());
     auto alternate=input;
     alternate["instruction_profile"]="attribution";
     const auto alternatePlan=call(alternate);
@@ -685,7 +699,67 @@ static void conversation_contract() {
     CHECK(route.at("estimated")==call(input).at("estimated_tokens"));
 }
 
+static void sustained_contract() {
+    const J base={{"op","turn_budget"},{"provider","deepseek"},{"model","deepseek-flash"},
+                  {"window",1048576},{"total",131072},{"minutes",60},{"rounds",32}};
+    auto check=[&](J change) {
+        auto q=base; q.update(change); return call(q);
+    };
+    const auto start=call(base);
+    CHECK(start.at("action")=="request" && start.at("effort")=="max");
+    CHECK(start.at("max_tokens")==65536 && start.at("remaining_ms")==3600000);
+    CHECK(start.at("allow_tools")==true && start.at("request_limit")==41);
+    CHECK(check({{"provider","anthropic"},{"model","claude-opus-5-6-20260101"}}).at("effort")=="max");
+    CHECK(check({{"provider","openai-responses"},{"model","gpt-5.4"}}).at("max_tokens")==65536);
+    CHECK(check({{"provider","demo"},{"normal_output",701}}).at("max_tokens")==701);
+    CHECK(check({{"standard",false},{"normal_output",1234}}).at("max_tokens")==1234);
+    CHECK(check({{"model","deepseek-flash-vendor"}}).at("effort")=="high");
+    CHECK(check({{"effort","low"}}).at("effort")=="low");
+    CHECK(check({{"window",4096}}).at("max_tokens")==1024);
+    CHECK(check({{"window",0},{"total",32768}}).at("max_tokens")==32768);
+    CHECK(check({{"spent",130972}}).at("max_tokens")==100);
+    CHECK(check({{"spent",130972}}).at("allow_tools")==false);
+    CHECK(check({{"spent",131072}}).at("reason")=="token_limit");
+    CHECK(check({{"spent",131074}}).at("remaining_tokens")==0);
+    CHECK(check({{"custom_output",2500}}).at("max_tokens")==2500);
+    CHECK(check({{"custom_output",2500},{"spent",130000}}).at("reason")=="token_limit");
+    CHECK(check({{"elapsed_ms",3600000}}).at("reason")=="time_limit");
+    CHECK(check({{"resumes",8},{"resuming",true},{"requests",9}}).at("reason")=="resume_limit");
+    CHECK(check({{"resumes",8},{"requests",10},{"elapsed_ms",100},{"spent",3200},{"provider","anthropic"}}).at("action")=="request");
+    CHECK(check({{"requests",1}}).at("reason")=="missing_usage");
+    CHECK(check({{"requests",2},{"spent",120}}).at("reason")=="missing_usage");
+    CHECK(check({{"requests",1},{"spent",10},{"elapsed_ms",1},{"resumes",1}}).at("reason")=="invalid_counts");
+    CHECK(check({{"requests",2},{"spent",10},{"elapsed_ms",1},{"batches",2},{"resumes",1}}).at("reason")=="invalid_counts");
+    CHECK(check({{"requests",3},{"spent",10},{"elapsed_ms",1},{"batches",2},{"resumes",1},{"provider","anthropic"}}).at("action")=="request");
+    CHECK(check({{"requests",3},{"spent",10},{"elapsed_ms",1},{"batches",2},{"resumes",1}}).at("reason")=="invalid_counts");
+    CHECK(check({{"requests",1},{"spent",10},{"elapsed_ms",1},{"batches",1},{"calls",128}}).at("allow_tools")==false);
+    CHECK(check({{"requests",1},{"spent",10},{"elapsed_ms",1},{"batches",1},{"calls",128}}).at("action")=="request");
+    CHECK(check({{"requests",1},{"spent",10},{"elapsed_ms",1},{"batches",1},{"calls",129}}).at("reason")=="call_limit");
+    CHECK(check({{"requests",1},{"spent",20},{"elapsed_ms",1},{"resuming",true},
+                 {"provider","anthropic"},{"model","claude-sonnet-5-6"}}).at("action")=="request");
+    CHECK(check({{"requests",1},{"spent",20},{"elapsed_ms",1},{"resuming",true}}).at("ok")==false);
+    CHECK(check({{"elapsed_ms",3599999}}).at("allow_tools")==false);
+    CHECK(check({{"batches",1}}).at("reason")=="invalid_counts");
+    CHECK(check({{"batches",32}}).at("allow_tools")==false);
+    CHECK(check({{"batches",33}}).at("reason")=="round_limit");
+    CHECK(check({{"rounds",0}}).at("allow_tools")==false);
+    CHECK(check({{"requests",41}}).at("reason")=="request_limit");
+    CHECK(check({{"cancelled",true}}).at("reason")=="cancelled");
+    CHECK(check({{"total",65535}}).at("ok")==false);
+    CHECK(check({{"spent",-1}}).at("ok")==false);
+    CHECK(check({{"elapsed_ms",1.5}}).at("ok")==false);
+    CHECK(check({{"resuming",true}}).at("ok")==false);
+    for(int total:{32768,65536,131072,262144}) {
+        for(int used=0;used<total;used+=4093) {
+            auto plan=check({{"total",total},{"spent",used}});
+            CHECK(plan.at("max_tokens").get<int>()<=total-used);
+            CHECK(plan.at("remaining_tokens")==total-used);
+        }
+    }
+}
+
 int main() {
+    sustained_contract();
     conversation_contract();
     json_boundaries();
     context_routes();
