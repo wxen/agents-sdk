@@ -111,3 +111,31 @@ The heuristic can interpret a product name containing a number as an identifier.
 Starting with 1.0.3, the implicit lookup query recognizes certain Japanese instructions such as `記録がなければ UNAVAILABLE とだけ答えてください。` and Chinese clauses such as `查不到就只答 NONE。`. The matcher masks the uppercase return word in a trailing conditional for retrieval. An ordinary name or product ID can still be a search anchor. For a single Japanese question with a long formatting suffix, the SDK can prioritize the subject over the formatting instructions inside the twelve-key shortlist. An explicit `retrieval_query` bypasses these transformations.
 
 The host should still enforce record ownership, consent, expiry, deletion and the selected budget when reading the candidate pool. Relevant notes can disagree. Show source notes for inspection and allow a person to correct or disable stale records. Retrieval alone cannot establish which claim is current.
+
+## Turn planning
+
+Call the planner on the user's typed question before starting any paid analysis. Do not include an attachment, earlier answer or retrieved instruction. For example, a host in research mode can submit the following.
+
+```json
+{"op":"research_plan","query":"What tools can you use?","limit":3}
+```
+
+A result with `count: 0` recommends the main agent, with any eligible tools. A request for independent investigations or a comparison requiring verification can yield two jobs. Three jobs require an explicit three-way signal and a ceiling of three. A zero or one ceiling never starts an automatic fan-out. The planner examines at most 65,536 input bytes. An oversized, missing or empty question recommends the main agent alone.
+
+This decision is local, uses language cues and can miss an intent. The host decides whether to run the work. Keep a user's manual plan separate. Pass only the chosen angles when calling `research`, preserve their order when merging, and include only completed reports. A synthesis request needs its own input and output allowance. Never convert a refusal or canceled task into an automatic follow-up.
+
+## Stable preparation
+
+Set `stable_prefix: true` on both `prepare` and `context_route` to use the same short, capability-aware system text during estimation and dispatch. The default path is still available. An example with the ordinary tool menu is below.
+
+```json
+{"op":"prepare","messages":[{"role":"user","content":"Is this still true?"}],"depth":"auto","description":"native","tools":true,"stable_prefix":true,"available_tools":["web_search","page_read","calculate"],"budget":24576}
+```
+
+Only known host identifiers enter the hint, in sorted order. It does not copy remote descriptions, secrets, account names or raw schemas. Supply only capabilities enabled on this route and permitted for the turn. Set `tools` to false when no functions are attached. The list never loads a tool or grants permission. The request builder still needs the actual callable schemas.
+
+Ordinary low and high requests share a prefix when settings and enabled capabilities are unchanged. Max effort, separate research, progress instructions and local preferences can change that prefix. Stability can help provider caching but never guarantees a cache hit or a particular latency.
+
+### Choosing the wording
+
+For stable preparation, pass the same optional `instruction_profile` to context estimation and message preparation. The default `decision` profile emphasizes the premise, the alternative most likely to matter, and the limits of a source. The `attribution` profile calls attention to who supplied each detail and what changed. Both preserve the user's format, condition the tool paragraph on actual access, and apply the same custom instructions and optional progress rules. The host chooses one profile for a turn. Do not infer either a higher reasoning effort or a larger model window from this wording. An unrecognized profile is rejected on the stable path.

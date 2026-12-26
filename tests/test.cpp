@@ -634,7 +634,59 @@ static void localized_return_literals() {
     CHECK(call(request)["used_memories"].empty());
 }
 
+static void conversation_contract() {
+    for (const auto &q : {"你好", "What is the local time?", "営業日はいつ？", "帮我核实这个消息。", "18 * 24", "三路公交几点到？", "为什么并行计算会慢？"}) {
+        const auto plan = call({{"op","research_plan"},{"query",q}});
+        CHECK(plan.at("ok")==true && plan.at("count")==0);
+    }
+    CHECK(call({{"op","research_plan"},{"query","Compare two plans and investigate the cost"}}).at("count")==2);
+    CHECK(call({{"op","research_plan"},{"query","三路独立调查"}}).at("count")==3);
+    CHECK(call({{"op","research_plan"},{"query","複数の視点から調査"}}).at("count")==2);
+    CHECK(call({{"op","research_plan"},{"query","三路并行"},{"limit",1}}).at("count")==0);
+    CHECK(call({{"op","research_plan"},{"query","不要并行，只调查两种方案"}}).at("count")==0);
+    CHECK(call({{"op","research_plan"},{"query","三路独立调查" + S(16000, 'x') + "。不要并行。"}}).at("count")==0);
+    CHECK(call({{"op","research_plan"},{"query","三路独立调查" + S(66000, 'x')}}).at("count")==0);
+    J input={{"op","prepare"},{"stable_prefix",true},{"tools",true},{"depth","low"},
+             {"available_tools",J::array({"web_search","local_time","calculate","bad_endpoint","calendar_list"})},
+             {"messages",J::array({user("Hello")})}};
+    const auto first=call(input);
+    CHECK(first.at("ok")==true);
+    const auto prefix=first.at("system").get<S>();
+    CHECK(prefix.find("web_search")!=S::npos && prefix.find("local_time")!=S::npos);
+    CHECK(prefix.find("bad_endpoint")==S::npos);
+    CHECK(prefix.find("Separate what follows")!=S::npos);
+    auto alternate=input;
+    alternate["instruction_profile"]="attribution";
+    const auto alternatePlan=call(alternate);
+    CHECK(alternatePlan.at("system").get<S>().find("Track who said what")!=S::npos);
+    alternate["op"]="context_route";
+    alternate["routes"]=J::array({{{"id","one"},{"window",8192},{"reserve",512}}});
+    alternate["budget"]=8192;
+    CHECK(call(alternate).at("estimated")==alternatePlan.at("estimated_tokens"));
+    alternate["instruction_profile"]="other";
+    CHECK(call(alternate).at("error").at("code")=="instruction_profile");
+    input["depth"]="high";
+    input["messages"]=J::array({user("A longer second question.")});
+    input["available_tools"]=J::array({"local_time","calculate","calendar_list","web_search","web_search"});
+    CHECK(call(input).at("system")==prefix);
+    input["depth"]="max";
+    CHECK(call(input).at("system").get<S>().find("contrary explanation")!=S::npos);
+    input["depth"]="high";
+    input["tools"]=false;
+    CHECK(call(input).at("system").get<S>().find("web_search")==S::npos);
+    input["tools"]=true;
+    input["instructions"]="Use the local format.";
+    CHECK(call(input).at("system").get<S>().find("Use the local format.")!=S::npos);
+    input["op"]="context_route";
+    input["routes"]=J::array({{{"id","a"},{"window",8192},{"reserve",512}}});
+    input["budget"]=4096;
+    const auto route=call(input);
+    input["op"]="prepare";
+    CHECK(route.at("estimated")==call(input).at("estimated_tokens"));
+}
+
 int main() {
+    conversation_contract();
     json_boundaries();
     context_routes();
     context_errors();

@@ -8,6 +8,8 @@ Build a local chat loop in C++17. One C function prepares model input, checks to
 
 [Context routing](docs/integration.md#context-routing) can check the whole conversation before compaction. If you opt in and the current model runs out of room, the SDK suggests the first authorized model with a longer window that can fit the input within your budget.
 
+Use [turn planning](docs/integration.md#turn-planning) to suggest a main reply or separate analyses. A stable prompt can list enabled capabilities without including remote server text.
+
 ![Prepare relevant context, resolve tools and produce a reply](assets/flow.en.svg)
 
 ## Prepare the next turn

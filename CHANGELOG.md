@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Support decision and attribution instructions as stable profiles. The same profile participates in preparation and capacity checks.
+
+- Add a local research planner that can recommend zero preliminary jobs.
+- Support a stable system prefix and a bounded list of standard capabilities. Apply the same choices to preparation and context estimates.
+
 ## 1.1.0 · 2026-12-24 UTC
 
 - Add opt-in `context_route` planning before compaction. Check host-provided counts or estimate a resolved transcript with the same prompt and message accounting as `prepare`. A separate `depth` operation resolves effort from the active query.

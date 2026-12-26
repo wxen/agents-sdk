@@ -8,6 +8,8 @@
 
 [上下文路由](docs/integration.md#context-routing)可以在压缩前估算整段对话的长度。启用自动切换后，若当前模型的窗口不足，SDK 会按优先级推荐首个窗口更长、能容纳预算内输入且已获授权的模型。
 
+使用[单轮规划](docs/integration.md#turn-planning)判断是否需要独立分析。可选的稳定提示词只列出已启用的标准能力，不拼入远程服务描述。
+
 ![选择上下文、处理工具调用并生成回答](assets/flow.zh-CN.svg)
 
 ## 准备下一轮对话

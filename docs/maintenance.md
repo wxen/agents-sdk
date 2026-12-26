@@ -47,3 +47,9 @@ Enable `BUILD_TESTING` and pass `VEY_JSON_INCLUDE_DIR`. The workflow builds the 
 The workflow pins [checkout](https://github.com/actions/checkout/releases/tag/v7.0.1) by commit and [nlohmann/json 3.12.0](https://github.com/nlohmann/json/releases/tag/v3.12.0) by SHA-256. When updating a dependency, verify the release identity, update its URL and digest together, and check all three native jobs. Investigate a hash mismatch before replacing a pin. Keep live credentials and captured user data out of CI.
 
 Allow CMake to select the installed generator. A hosted Windows runner may change Visual Studio versions while keeping the same operating-system label. The macOS job uses the Intel runner to complement local arm64 checks.
+
+## Rechecking changes to agent behavior
+
+Keep the release path available when changing a default. Freeze the model, resolved effort, output allowance, source pool and tool access for each comparison. Use the same turns for all conditions and new questions for confirmation. Include incomplete answers, unnecessary requests, permission interruptions and unsupported claims. Compare the main agent alone with the full proposed parallel workflow, including its synthesis. A faster concurrent schedule alone says little about the result the user receives.
+
+Compare actual request preparation with context estimation after every wording change. Verify that a zero-analysis plan never produces a billable worker request. A manual count belongs to the host. Keep synthetic failures as focused regression fixtures. Store model transcripts and review data separately from public release sources.
