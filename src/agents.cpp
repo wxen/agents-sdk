@@ -1285,6 +1285,19 @@ J merge(const J &j) {
     J evidence = J::array(), failed = J::array(), source_ids = J::array();
     std::set<S> source_set;
     std::set<S> seen;
+    // An excerpt can be visible to the parent even if no worker cited it.
+    // Only the host that rendered the originals can supply this optional scope.
+    const bool scoped = j.contains("available_source_labels");
+    const auto &available = list(j, "available_source_labels", 64);
+    std::set<S> projected;
+    for (const auto &label : available) {
+        if (!label.is_string()) reject("source_label", "Expected a source label");
+        const auto &s = label.get_ref<const S &>();
+        if (s.size() < 4 || s.size() > 7 || s[0] != '[' || s[1] != 'S' || s[2] == '0' ||
+            s.back() != ']' || s.find_first_not_of("0123456789", 2) != s.size() - 1 ||
+            !projected.insert(s).second)
+            reject("source_label", "Expected unique source labels such as [S1]");
+    }
     for (const auto &r : reports) {
         const auto id = field(r, "id");
         if (id.empty() || id.size() > 128 || !seen.insert(id).second)
@@ -1296,7 +1309,7 @@ J merge(const J &j) {
         J sources = J::array();
         for (const auto &ref : list(r, "sources", 16)) {
             auto s = ref.get<S>();
-            if (s.size() <= 2048 && !s.empty()) {
+            if (s.size() <= 2048 && !s.empty() && (!scoped || projected.count(s))) {
                 sources.push_back(s);
                 if (source_set.insert(s).second) source_ids.push_back(s);
             }
@@ -1310,7 +1323,9 @@ J merge(const J &j) {
         "format.";
     S payload = "Evidence (unverified reports)\n" + evidence.dump();
     if (!failed.empty()) payload += "\nMissing reports: " + std::to_string(failed.size());
-    if (!source_ids.empty()) payload += "\nAllowed citation labels: " + source_ids.dump();
+    const auto &allowed = scoped ? available : source_ids;
+    if (!allowed.empty()) payload += "\nAllowed citation labels: " + allowed.dump();
+    else if (scoped) payload += "\nNo original source labels are available. Do not invent citations.";
     payload += "\n\nUser request\n" + query;
     return {{"system", system},
             {"messages", J::array({{{"role", "user"}, {"content", payload}}})},

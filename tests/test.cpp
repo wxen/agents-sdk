@@ -472,6 +472,41 @@ static void reporting_and_research() {
     CHECK(result["messages"].dump().find("w1") == S::npos);
     CHECK(result["messages"].dump().find("w2") == S::npos);
     CHECK(result.dump().find("doc:7") != S::npos && result.dump().find("PRIVATE") == S::npos);
+    // The host shows three original excerpts. One successful report cites
+    // just the second and includes an unrelated ID. The other report failed.
+    auto scoped = merge;
+    scoped["available_source_labels"] = J::array({"[S3]", "[S1]", "[S2]"});
+    scoped["reports"][0]["sources"] = J::array({"[S2]", "[S55]"});
+    scoped["reports"][1]["sources"] = J::array({"[S1]"});
+    auto projected = call(scoped);
+    const auto message = projected["messages"][0]["content"].get<S>();
+    CHECK(message.find(R"(Allowed citation labels: ["[S3]","[S1]","[S2]"])") != S::npos);
+    CHECK(message.find("[S55]") == S::npos);
+    CHECK(projected["source_ids"] == J::array({"[S2]"}));
+    scoped["reports"][0]["sources"] = J::array();
+    projected = call(scoped);
+    CHECK(projected["source_ids"].empty());
+    CHECK(projected["messages"][0]["content"].get<S>().find("Allowed citation labels: ") != S::npos);
+    scoped["available_source_labels"] = J::array();
+    scoped["reports"][0]["sources"] = J::array({"[S3]"});
+    projected = call(scoped);
+    CHECK(projected["source_ids"].empty() && projected.dump().find("[S3]") == S::npos);
+    CHECK(projected.dump().find("No original source labels") != S::npos);
+    for (const auto &bad : {"[S0]", "[S01]", "[S]", "[S1x]", "[s1]", "[S1]\n", "[S10000]", "doc:4"}) {
+        scoped["available_source_labels"] = J::array({bad});
+        error(scoped, "source_label");
+    }
+    scoped["available_source_labels"] = J::array({"[S12]", "[S12]"});
+    error(scoped, "source_label");
+    scoped["available_source_labels"] = J::array({4});
+    error(scoped, "source_label");
+    scoped["available_source_labels"] = nullptr;
+    error(scoped, "list");
+    scoped["available_source_labels"] = J::array();
+    for (int i = 1; i <= 65; ++i)
+        scoped["available_source_labels"].push_back("[S" + std::to_string(i) + "]");
+    error(scoped, "list");
+    CHECK(call(merge) == result);
     merge["reports"][1]["id"] = "w1";
     error(merge, "worker");
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Let a host projecting original excerpts supply the citation labels actually visible to the parent. Preserve the existing report references and merge behavior for callers that omit the field.
+
 - Check time, cumulative model usage, batch and continuation limits for explicitly extended main turns. Rebuild capability descriptions after a route change.
 
 - Support decision and attribution instructions as stable profiles. The same profile participates in preparation and capacity checks.

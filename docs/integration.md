@@ -80,6 +80,25 @@ Call `{"op":"advance","messages":[...],"round_limit":8,"call_limit":24}` with th
 
 Pass `{"op":"research","query":"…","parallelism":2,"topics":["cost","access"]}`. Topics are optional. `jobs` specifies `id`, `system` and `messages` per independent worker. Run at most `parallelism` jobs concurrently. Give workers only the needed read tools. Do not forward the parent's entire history. Each worker should return a short finding with sources and remaining uncertainty. Feed `{"op":"merge","query":"…","reports":[{"id":"w1","text":"…","sources":["https://example.org/report"]}]}` into the parent model via `system` and `messages`. Failed workers may set `failed:true`. The merge draft explicitly records unavailable evidence. The host checks actual source links before presenting citations. No job or merge performs an API request inside this library.
 
+### When the parent can inspect original excerpts
+
+If the host includes source excerpts directly in the parent request, it can supply their exact labels to `merge` in `available_source_labels`. Build this array from the final excerpt selection after every size reduction. Each of up to 64 labels must be unique and have the form `[S1]` through `[S9999]`, with no leading zero. Keep their display order. Never fill this field from model output.
+
+For example, a parent might receive three documents while a worker mentions only the second.
+
+```json
+{
+  "op": "merge",
+  "query": "Which event time should we announce?",
+  "available_source_labels": ["[S1]", "[S2]", "[S3]"],
+  "reports": [{"id": "w1", "text": "The printed schedule says 18:00 [S2].", "sources": ["[S2]"]}]
+}
+```
+
+The draft allows all three labels. Per-report references and the returned `source_ids` stay limited to reported, in-scope IDs. Untrusted report text can still contain a mistaken reference. Verify it against the originals. These labels grant no network or storage access.
+
+Omitting the field preserves the previous report-based list. An explicit empty array means the parent received no original excerpts and prevents worker references from supplying a citation list. The host remains responsible for attaching the excerpts and checking the assembled prompt against its context budget.
+
 ## Progress without private reasoning
 
 Pass `{"op":"progress","locale":"en","events":[{"type":"result","label":"Compare fares","summary":"Two prices disagree."},{"type":"start","label":"Check dates"}]}`. Only pass user-visible event labels and summaries. The SDK accepts `start`, `result`, `error` and `done`, ignores other types and unknown fields, and returns `text` for local display or `system` and `messages` for an optional descriptive model. Use `zh`, `ja` or `en`. Never pass credentials, hidden thoughts, raw tool results or secret-bearing URLs as public labels. A future step can be described only after its start event.
