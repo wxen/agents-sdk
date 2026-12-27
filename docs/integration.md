@@ -107,6 +107,12 @@ Pass `{"op":"progress","locale":"en","events":[{"type":"result","label":"Compare
 
 `{"op":"retrieve","query":"…","memories":[...]}` returns `records` and `used_memories` using the same optional scope, limit and enable flags. `{"op":"topic","query":"…","topics":[{"id":"t1","text":"…"}]}` returns `topic` (a matching ID or null) and `keywords`. Use this as a suggestion in long-session mode. The host retains message IDs and lets users inspect, correct or remove a topic assignment.
 
+### Ranking and exact duplicates
+
+The current implementation builds a temporary vocabulary for each eligible record. Membership tests use the same token boundaries, stop words and case handling as before. The query and matched terms stay ordered, including when scores have ties. The SDK compares full text for exact duplicates even if two passages share the same bounded excerpt.
+
+The per-call duplicate index borrows views of the immutable source records. It owns no note bodies, writes no index to disk and retains no pointers after the call returns. The C interface still returns a separately owned JSON reply. Release that reply with `vey_agents_free`. A missing body remains ineligible and a non-string body in a current enabled record is an input error. The [contract checks](../tests/test.cpp) cover duplicate IDs, updated records, identical content beyond the ranking excerpt and the three supported languages.
+
 ## Evidence attribution
 
 Keep a separate host mapping between source IDs and verified URLs or immutable document references. For each successful worker, populate `reports[].sources` with the applicable verified identifiers. The merge result contains a deduplicated `source_ids` array. Its model-facing messages omit internal worker IDs. Compare proposed citations with the source map and check support in the original records before presenting a claim. A matching ID alone cannot establish that a source supports a statement.

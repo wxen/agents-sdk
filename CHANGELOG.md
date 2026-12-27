@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reduce temporary allocations in local retrieval. Use membership sets for the per-record vocabulary and compare full immutable text for duplicates. Keep the original scoring order, scope, hit sequence and JSON fields.
+
 - Let a host projecting original excerpts supply the citation labels actually visible to the parent. Preserve the existing report references and merge behavior for callers that omit the field.
 
 - Check time, cumulative model usage, batch and continuation limits for explicitly extended main turns. Rebuild capability descriptions after a route change.

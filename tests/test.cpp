@@ -793,7 +793,41 @@ static void sustained_contract() {
     }
 }
 
+// The temporary term dictionary may use any iteration order. The public
+// ranking, duplicate policy and query/hit ordering must remain stable.
+static void lookup_stability() {
+    for (const std::string query : {"evening train", "夜间列车", "夜行列車"}) {
+        std::string base = query + " " + query;
+        J a{{"id","a"},{"text",base+" north"},{"updated",1}};
+        J b{{"id","b"},{"text",base+" south"},{"updated",1}};
+        J copy{{"id","x"},{"text",base+" north"},{"updated",3}};
+        J old{{"id","prior"},{"text",base+" outdated"},{"updated",1}};
+        J disabled{{"id","prior"},{"enabled",false},{"text",base+" withdrawn"},{"updated",2}};
+        J request{{"op","retrieve"},{"query",query},{"memory_mode","broad"},{"memory_limit",8},
+                  {"memories",J::array({copy,disabled,b,old,a})}};
+        const auto result=call(request);
+        CHECK(result.at("used_memories")==J::array({"a","b"}));
+        request["memories"]=J::array({a,b,old,disabled,copy});
+        CHECK(call(request)==result);
+        request["memories"][2]["text"]=42;
+        CHECK(call(request)==result);
+        request["memories"][0]["text"]=42;
+        error(request,"type");
+        request["memories"]=J::array({J{{"id","empty"}},a});
+        CHECK(call(request).at("used_memories")==J::array({"a"}));
+        std::string longText=base+" "+std::string(16500,'X');
+        request["memories"]=J::array({J{{"id","b"},{"text",longText+"2"}},
+                                       J{{"id","a"},{"text",longText+"1"}},
+                                       J{{"id","c"},{"text",longText+"1"}}});
+        // Deduplicate full immutable text even when the ranking excerpt is identical.
+        CHECK(call(request).at("used_memories")==J::array({"a","b"}));
+        request["memories"][0]["tags"]=J::array({query});
+        CHECK(call(request).at("used_memories")==J::array({"b","a"}));
+    }
+}
+
 int main() {
+    lookup_stability();
     sustained_contract();
     conversation_contract();
     json_boundaries();

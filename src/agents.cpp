@@ -12,6 +12,8 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <string_view>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -169,8 +171,8 @@ template <typename F> char *invoke(F action) noexcept {
 // bigrams so a single common character cannot select an entire document.
 using Terms = std::set<S>;
 
-Terms terms(const S &text) {
-    static const Terms stop = {
+const std::unordered_set<S> &stop_words() {
+    static const std::unordered_set<S> stop = {
         "a",      "about", "all",  "an",   "and",   "are",   "as",    "at",   "be",   "by",
         "can",    "could", "do",   "for",  "from",  "give",  "have",  "how",  "i",    "if",
         "in",     "is",    "it",   "me",   "my",    "of",    "on",    "or",   "our",  "please",
@@ -179,7 +181,12 @@ Terms terms(const S &text) {
         "you",    "your",  "一下", "一个", "什么",  "怎么",  "可以",  "需要", "我们", "我的",
         "帮我",   "这个",  "那个", "请问", "如何",  "です",  "ます",  "して", "さい", "くだ",
         "ださ",   "教え",  "えて", "につ", "つい",  "いて",  "たい"};
-    Terms output;
+    return stop;
+}
+
+template <class Set = Terms> Set terms(const S &text) {
+    const auto &stop = stop_words();
+    Set output;
     S token, prior;
     auto add = [&](const S &s) {
         if (!s.empty() && s.size() <= 96 && !stop.count(s)) output.insert(s);
@@ -667,18 +674,24 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
     };
     std::vector<Evidence> rows;
     std::map<S, size_t> frequency;
-    std::set<S> seen;
+    // Records belong to the immutable input and outlive this deduplication set.
+    std::set<std::string_view> seen;
     for (auto &entry : current) {
         const auto *record = entry.second;
         if (!record->value("enabled", true)) continue;
-        const auto text = field(*record, "text");
+        auto content = record->find("text");
+        if (content == record->end()) continue;
+        if (!content->is_string()) reject("type", "Expected a string field");
+        const auto &text = content->get_ref<const S &>();
         if (text.empty()) continue;
         if (date && policy != "broad" && !record->value("pinned", false)) {
             auto other = relative_day(clip(text, 16384));
             if (other && !(date & other)) continue;
         }
         const auto excerpt = clip(text, 16384);
-        auto words = terms(excerpt);
+        // Membership and length only. Ordered hits below keep scores, ties
+        // and published term lists independent of hash iteration order.
+        auto words = terms<std::unordered_set<S>>(excerpt);
         bool tag_match = false;
         bool keyed = false;
         auto match = [&](const S &raw, bool more, bool metadata) {

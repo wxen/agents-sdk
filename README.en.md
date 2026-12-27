@@ -4,7 +4,7 @@
 
 Build a local chat loop in C++17. One C function prepares model input, checks tool-call boundaries, ranks optional memories and drafts separate research jobs. The host controls storage, networking, credentials, permission checks and cancellation.
 
-[Scoped recall](docs/integration.md#record-identifiers) keeps mixed letter-and-number identifiers intact and supports requests for multiple fields of a record.
+[Scoped recall](docs/integration.md#record-identifiers) keeps mixed letter-and-number identifiers intact and supports requests for multiple fields of a record. Local ranking compares complete note text for duplicates without copying every note into a second index.
 
 [Context routing](docs/integration.md#context-routing) can check the whole conversation before compaction. If you opt in and the current model runs out of room, the SDK suggests the first authorized model with a longer window that can fit the input within your budget.
 
