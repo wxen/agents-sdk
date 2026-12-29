@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional [links for web evidence](docs/integration.md#links-for-web-evidence) to stable decision instructions. Keep the original text when the host omits the option or the current menu has no eligible web function.
+
 - Reduce temporary allocations in local retrieval. Use membership sets for the per-record vocabulary and compare full immutable text for duplicates. Keep the original scoring order, scope, hit sequence and JSON fields.
 
 - Let a host projecting original excerpts supply the citation labels actually visible to the parent. Preserve the existing report references and merge behavior for callers that omit the field.

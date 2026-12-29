@@ -165,6 +165,12 @@ Ordinary low and high requests share a prefix when settings and enabled capabili
 
 For stable preparation, pass the same optional `instruction_profile` to context estimation and message preparation. The default `decision` profile emphasizes the premise, the alternative most likely to matter, and the limits of a source. The `attribution` profile calls attention to who supplied each detail and what changed. Both preserve the user's format, condition the tool paragraph on actual access, and apply the same custom instructions and optional progress rules. The host chooses one profile for a turn. Do not infer either a higher reasoning effort or a larger model window from this wording. An unrecognized profile is rejected on the stable path.
 
+### Links for web evidence
+
+Set the optional boolean `link_sources` on a stable decision turn to ask for exact returned URLs when citing web records. It defaults to false. Pass the same value when estimating context, preparing the turn and rebuilding the instruction text after a change of route. The extra sentence appears only with tools enabled and at least one eligible built-in search or page reader in the current trusted capability list. A menu of local tools, an empty menu, the attribution profile and research synthesis keep their previous wording.
+
+The sentence requires no lookup or extra round. The host remains responsible for deciding which actions can run. A generated link is a claim made by the model. Check the actual returned records separately when labeling an address as confirmed.
+
 ## Main-turn time and output budgets
 
 The `turn_budget` operation is a local, stateless check for an explicitly enabled long turn. Use it in preflight, at each provider request and before releasing a proposed operation. A normal answer ends immediately. Neither a remaining allowance nor an elapsed interval asks the model to generate an additional response.
