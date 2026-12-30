@@ -681,11 +681,12 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         Terms hits;
         size_t length;
         bool tag_match;
+        bool pinned;
     };
     std::vector<Evidence> rows;
-    std::map<S, size_t> frequency;
     // Records belong to the immutable input and outlive this deduplication set.
-    std::set<std::string_view> seen;
+    std::map<std::string_view, size_t> by_text;
+    const bool memories = std::string_view(source) == "memories";
     for (auto &entry : current) {
         const auto *record = entry.second;
         if (!record->value("enabled", true)) continue;
@@ -731,18 +732,29 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
             }
         }
         if (!keys.empty() && !keyed && !record->value("pinned", false)) continue;
-        if (!seen.insert(text).second) continue;
+        const auto [place, fresh] = by_text.try_emplace(text, rows.size());
+        if (!fresh && !memories) continue;
+        const bool pinned = record->value("pinned", false);
+        if (!fresh) {
+            // Keep one real source. A weak alias cannot hide an eligible pin
+            // or label match. Equal priority keeps the existing ID tie-break.
+            const auto &prior = rows[place->second];
+            if (std::pair{pinned, tag_match} <= std::pair{prior.pinned, prior.tag_match}) continue;
+        }
         Terms hits;
         for (const auto &word : words)
-            if (q.count(word)) {
-                hits.insert(word);
-                ++frequency[word];
-            }
-        rows.push_back({record, std::move(hits), words.size(), tag_match});
+            if (q.count(word)) hits.insert(word);
+        Evidence candidate{record, std::move(hits), words.size(), tag_match, pinned};
+        if (fresh) rows.push_back(std::move(candidate));
+        else rows[place->second] = std::move(candidate);
     }
+    // Only the retained source contributes to term frequency.
+    std::map<S, size_t> frequency;
+    for (const auto &row : rows)
+        for (const auto &hit : row.hits) ++frequency[hit];
     for (size_t i = 0; i < rows.size(); ++i) {
         const auto &row = rows[i];
-        const bool pinned = row.record->value("pinned", false);
+        const bool pinned = row.pinned;
         if (row.hits.empty() && !pinned) continue;
         if (keys.empty() && !pinned && policy != "broad" && !row.tag_match && !anchors.empty()) {
             bool hit = false;

@@ -111,6 +111,10 @@ Pass `{"op":"progress","locale":"en","events":[{"type":"result","label":"Compare
 
 The current implementation builds a temporary vocabulary for each eligible record. Membership tests use the same token boundaries, stop words and case handling as before. The query and matched terms stay ordered, including when scores have ties. The SDK compares full text for exact duplicates even if two passages share the same bounded excerpt.
 
+When two eligible memories contain exactly the same text, a pin takes priority. At the same pin status, a matching tag or identifier label takes priority. Equal priority retains the existing smallest-ID tie break, even if another copy is newer. Both preparation and retrieval return the winning record’s ID. Vey keeps that single record’s metadata and counts its text once when computing term frequency. Topic assignment keeps its existing rules.
+
+The host must still enforce consent and remove excluded or expired records before retrieval. Check the selected source ID and revision before sending. An exact duplicate is a single piece of evidence. It cannot represent the full sequence of a decision that changed and later reverted.
+
 The per-call duplicate index borrows views of the immutable source records. It owns no note bodies, writes no index to disk and retains no pointers after the call returns. The C interface still returns a separately owned JSON reply. Release that reply with `vey_agents_free`. A missing body remains ineligible and a non-string body in a current enabled record is an input error. The [contract checks](../tests/test.cpp) cover duplicate IDs, updated records, identical content beyond the ranking excerpt and the three supported languages.
 
 ## Evidence attribution

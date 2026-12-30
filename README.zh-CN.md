@@ -10,6 +10,8 @@
 
 使用[单轮规划](docs/integration.md#turn-planning)判断是否需要独立分析。可选的稳定提示词只列出已启用的标准能力，不拼入远程服务描述。
 
+[正文相同的笔记](docs/integration.md#ranking-and-exact-duplicates)只计一次。多个来源都可用时，优先选择置顶项，再看标签是否匹配。检索和对话准备会返回选中来源的 ID。
+
 ![选择上下文、处理工具调用并生成回答](assets/flow.zh-CN.svg)
 
 ## 准备下一轮对话

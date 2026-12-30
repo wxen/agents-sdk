@@ -828,6 +828,59 @@ static void sustained_contract() {
 
 // The temporary term dictionary may use any iteration order. The public
 // ranking, duplicate policy and query/hit ordering must remain stable.
+static void duplicate_source_priority() {
+    for (const S query : {"ferry", "渡轮", "船便"}) {
+        const J plain{{"id", "a"}, {"text", "Use metric units."}, {"updated", 9}};
+        J pinned = plain;
+        pinned.update({{"id", "z"}, {"updated", 2}, {"pinned", true}});
+        J tagged = plain;
+        tagged.update({{"id", "y"}, {"updated", 3}, {"tags", J::array({query})}});
+        const J other{{"id", "m"}, {"text", query}, {"updated", 1}};
+        for (const S mode : {"balanced", "precise", "broad"}) {
+            auto check = [&](const J &records, const J &expected) {
+                J q{{"op", "retrieve"}, {"query", query}, {"memories", records}, {"memory_mode", mode},
+                    {"scope", "here"}, {"memory_limit", 4}};
+                auto response = call(q);
+                CHECK(response.at("records") == expected);
+                q.erase("query");
+                q["op"] = "prepare";
+                q["depth"] = "medium";
+                q["messages"] = J::array({user(query)});
+                const auto plan = call(q);
+                CHECK(plan.at("used_memories") == response.at("used_memories"));
+                CHECK(plan.at("system").get<S>().find("Use metric units.") == S::npos);
+            };
+            for (const auto &strong : {pinned, tagged}) {
+                check(J::array({plain, strong}), J::array({strong}));
+                check(J::array({strong, plain}), J::array({strong}));
+                J disabled = strong;
+                disabled.update({{"updated", 11}, {"enabled", false}});
+                check(J::array({plain, disabled, strong}), J::array());
+                J foreign = strong;
+                foreign["scope"] = "elsewhere";
+                check(J::array({plain, foreign}), J::array());
+            }
+            check(J::array({plain, tagged, pinned}), J::array({pinned}));
+            J both = tagged;
+            both.update({{"id", "zz"}, {"pinned", true}});
+            check(J::array({pinned, plain, tagged, both}), J::array({both}));
+            check(J::array({plain, pinned, other}), J::array({pinned, other}));
+            // Removing the weak alias must not change document frequency or order.
+            J q{{"op", "retrieve"}, {"query", query}, {"memory_mode", mode},
+                {"memories", J::array({other, tagged})}};
+            const auto expected = call(q);
+            q["memories"].push_back(plain);
+            CHECK(call(q) == expected);
+            q["memory_enabled"] = false;
+            CHECK(call(q).at("used_memories").empty());
+            // Topic assignment has its own, unchanged tie policy.
+            J topic{{"op", "topic"}, {"query", query}, {"memory_mode", mode},
+                    {"topics", J::array({plain, tagged})}};
+            CHECK(call(topic).at("topic").is_null());
+        }
+    }
+}
+
 static void lookup_stability() {
     for (const std::string query : {"evening train", "夜间列车", "夜行列車"}) {
         std::string base = query + " " + query;
@@ -861,6 +914,7 @@ static void lookup_stability() {
 
 int main() {
     lookup_stability();
+    duplicate_source_priority();
     sustained_contract();
     conversation_contract();
     json_boundaries();

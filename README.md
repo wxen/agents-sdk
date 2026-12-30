@@ -10,6 +10,8 @@ Build a local chat loop in C++17. One C function prepares model input, checks to
 
 Use [turn planning](docs/integration.md#turn-planning) to suggest a main reply or separate analyses. A stable prompt can list enabled capabilities without including remote server text.
 
+[Identical notes](docs/integration.md#ranking-and-exact-duplicates) count once. A pin or matching label can decide which eligible source is used. Both retrieval and chat preparation return that source ID.
+
 ![Prepare relevant context, resolve tools and produce a reply](assets/flow.en.svg)
 
 ## Prepare the next turn

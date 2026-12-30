@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve an eligible pin or matching label when another memory has the same text. Return the selected source ID in retrieval and chat preparation. [Duplicate selection](docs/integration.md#ranking-and-exact-duplicates)
+
 - Add optional [links for web evidence](docs/integration.md#links-for-web-evidence) to stable decision instructions. Keep the original text when the host omits the option or the current menu has no eligible web function.
 
 - Reduce temporary allocations in local retrieval. Use membership sets for the per-record vocabulary and compare full immutable text for duplicates. Keep the original scoring order, scope, hit sequence and JSON fields.
