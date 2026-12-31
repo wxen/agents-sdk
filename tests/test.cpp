@@ -487,6 +487,131 @@ static void coalesced_reads() {
     error(q,"coalesced_call"); // The previous user cannot supply a matching sibling.
 }
 
+static void single_observation() {
+    const auto ask = [](const S &id) -> J {
+        return {{"name", "read"}, {"id", id}, {"arguments", {{"ref", "p2"}}}};
+    };
+    const auto batch = [&](const S &id, const S &other = "") -> J {
+        J calls = J::array({ask(id)});
+        if (!other.empty()) calls.push_back(ask(other));
+        return {{"role", "assistant"}, {"content", ""}, {"calls", calls}};
+    };
+    const auto receipt = [](const S &id) -> J {
+        return {{"role", "tool"}, {"tool_call_id", id}, {"content", "Observed"}};
+    };
+    J q{{"op", "advance"}, {"messages", J::array({user("What changed?"), batch("a"),
+                                               receipt("a"), batch("z", "b")})}};
+    const auto stop = call(q);
+    CHECK(stop.at("reason") == "repeat_limit");
+    q["read_once_after"] = "a";
+    const auto first = call(q);
+    CHECK(first.at("action") == "read_once" && first.at("pending").empty());
+    CHECK(first.at("read_id") == "z" && first.at("sibling_id") == "b");
+    CHECK(first.at("rounds") == 2 && first.at("calls") == 3 && first.at("reason") == "");
+    auto unchanged = [&](J request) {
+        const auto actual = call(request);
+        request.erase("read_once_after");
+        CHECK(actual == call(request) && actual.at("action") != "read_once");
+    };
+    for (const J &invalid : {J("z"), J("b"), J("absent"), J(""), J(true), J(nullptr), J::array({"a"})}) {
+        auto bad = q;
+        bad["read_once_after"] = invalid;
+        unchanged(bad);
+    }
+    for (const auto &item : {J{{"round_limit", 1}}, J{{"call_limit", 2}}, J{{"cancelled", true}},
+                              J{{"repeat_limit", 1}}, J{{"repeat_limit", 3}}}) {
+        auto tight = q;
+        tight.update(item);
+        unchanged(tight);
+    }
+    auto dual = q;
+    dual["messages"] = J::array({user("When?"), batch("a", "d"), receipt("d"), receipt("a"),
+                                 batch("z", "b")});
+    unchanged(dual);
+    dual["coalesced_call_ids"] = J::array({"d"});
+    const auto paired = call(dual);
+    CHECK(paired.at("action") == "read_once" && paired.at("calls") == 4 && paired.at("rounds") == 2);
+    dual["read_once_after"] = "d";
+    unchanged(dual);
+    dual["read_once_after"] = "a";
+    dual["coalesced_call_ids"] = J::array({"d", "b"});
+    error(dual, "coalesced_call");
+    auto third = q;
+    auto &m = third["messages"];
+    m.push_back(receipt("z"));
+    m.push_back(receipt("b"));
+    third["coalesced_call_ids"] = J::array({"b"});
+    CHECK(call(third).at("action") == "model");
+    m.push_back(batch("c"));
+    unchanged(third);
+    CHECK(call(third).at("reason") == "repeat_limit");
+    m.back() = batch("c", "e");
+    third["read_once_after"] = "z";
+    unchanged(third);
+    for (auto last : {batch("z"), batch("z", "b")}) {
+        auto trial = q;
+        auto &tail = trial["messages"].back();
+        tail = last;
+        tail["calls"].push_back(ask("k"));
+        tail["calls"].back()["arguments"]["ref"] = "p1";
+        unchanged(trial);
+    }
+    for (int i = 0; i != 12; ++i) {
+        auto trial = q;
+        auto &v = trial["messages"];
+        switch (i) {
+        case 0: v.back()["calls"][1]["name"] = "other"; break;
+        case 1: v.back()["calls"][0]["extra"] = true; break;
+        case 2: v[1]["content"] = "Intervening prose"; break;
+        case 3: v.back()["content"] = "A new operation"; break;
+        case 4: v.push_back(receipt("z")); break;
+        case 5: v.insert(v.begin() + 3, user("Later")); break;
+        case 6: v.insert(v.begin() + 3, assistant("Earlier reply")); break;
+        case 7: v[2]["name"] = "other"; break;
+        case 8: v[3]["more"] = true; break;
+        case 9: v[1]["extra"] = false; break;
+        case 10: v[2]["name"] = nullptr; break;
+        default: v.back()["calls"][1]["arguments"]["ref"] = "P2";
+        }
+        unchanged(trial);
+    }
+    // A previous violation on a different operation can never be repaired
+    // by sharing a new request.
+    auto other = q;
+    J tooMany = batch("first", "next");
+    tooMany["calls"].push_back(ask("last"));
+    for (auto &c : tooMany["calls"]) c["name"] = "other";
+    other["messages"] = J::array({user("When?"), tooMany, receipt("first"), receipt("next"), receipt("last"),
+                                   batch("a"), receipt("a"), batch("z", "b")});
+    unchanged(other);
+    auto native = q;
+    for (int pos : {1, 3}) {
+        auto &msg = native["messages"][pos];
+        J calls = J::array();
+        for (const auto &c : msg["calls"])
+            calls.push_back({{"type", "function"}, {"id", c.at("id")},
+                             {"function", {{"name", "read"}, {"arguments", c.at("arguments").dump()}}}});
+        msg.erase("calls");
+        msg["tool_calls"] = calls;
+    }
+    CHECK(call(native) == first);
+    auto cut = native;
+    cut["messages"][3]["tool_calls"][1]["function"]["arguments"] =
+        S(R"({"ref":"p2"})") + '\0' + R"({"ref":"different"})";
+    unchanged(cut);
+    for (const auto &value : {J("not json"), J("[]"), J(nullptr), J("1"), J(R"({"x":2,"x":3})"),
+                              J(R"({"ref":"p2\u0000"})"), J(R"({"ref":"p2\n"})"), J(R"({"n":12.0})"),
+                              J(R"({"ref":1234})"), J(R"({"ref":"p2","tag":"other"})"),
+                              J(R"({"ref":{"target":"p2"}})"), J(R"({"ref":""})"), J("{}")}) {
+        auto bad = native;
+        for (int pos : {1, 3})
+            for (auto &c : bad["messages"][pos]["tool_calls"]) c["function"]["arguments"] = value;
+        unchanged(bad);
+    }
+    native["messages"][3]["tool_calls"][1]["id"] = "a";
+    error(native, "call_id");
+}
+
 static void compression() {
     J history = J::array({{{"role", "system"}, {"content", "Use mm."}},
                           user("We need red railings."),
@@ -1139,6 +1264,7 @@ int main() {
     prepare_and_memory();
     tool_transactions();
     coalesced_reads();
+    single_observation();
     compression();
     whole_turns();
     reporting_and_research();

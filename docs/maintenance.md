@@ -42,6 +42,12 @@ Run `python3 tests/stress.py build-san/vey_agents_cli` to exercise 2,200 additio
 
 On 2026-12-31 UTC, revision `630945a` selected a different note after the host added a weaker copy of an existing source. Reproduce with `recall_winner_order` in [the contract suite](../tests/test.cpp). Compare a one-slot lookup, a two-slot lookup and a two-slot request with room for just one body. Check the selected IDs, complete records and prepared message. Then run `current_revisions` with a newer disabled revision before a pinned older copy. Verify the host removes revoked records when changing scope, including any cached shortlist or prepared request.
 
+## Rechecking an immediately repeated read
+
+On 31 December 2026 UTC, revision `faf8b05` stopped the entire pair when one earlier observation and two matching proposals met the repeat guard. The optional [read plan](integration.md#one-fresh-read-for-two-new-proposals) preserves the original transcript and checks the entire pair. [DeepSeek's tool calling guide](https://api-docs.deepseek.com/guides/tool_calls/) documents the matching of each result to a distinct call ID. Whether to share one observation is a local host choice.
+
+Run `single_observation` and `coalesced_reads` in the [C++ contract suite](../tests/test.cpp). Check the unmodified request first. The same request with a host-supplied prior ID may identify one new read. Check a third independent proposal, a reduced call budget, conflicting IDs, raw arguments, an unconfirmed sibling and an unrelated earlier violation. In the application, verify a fresh response body, both local receipts and a failed second observation. Count model and provider requests separately. To roll back, omit `read_once_after` or restore the prior pin.
+
 ## Continuous integration
 
 [Native contracts](../.github/workflows/ci.yml) runs on push to `main`, on pull requests and on manual dispatch. The jobs use GitHub-hosted Ubuntu, macOS and Windows runners with read-only repository access. Checkout credentials are not persisted. Only dependency preparation needs public downloads. All test cases are synthetic.

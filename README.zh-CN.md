@@ -12,6 +12,8 @@
 
 [正文相同的笔记](docs/integration.md#ranking-and-exact-duplicates)只计一次。多个来源都可用时，优先选择置顶项，再看标签是否匹配。检索和对话准备会返回选中来源的 ID。新增优先级较低的副本不会改变同分笔记的顺序。
 
+模型看过结果后，在下一条消息里又两次请求读取同一份资料，宿主可以选择[重新读取一次](docs/integration.md#one-fresh-read-for-two-new-proposals)。发送前仍要核对权限和两个调用编号。
+
 ![选择上下文、处理工具调用并生成回答](assets/flow.zh-CN.svg)
 
 ## 准备下一轮对话

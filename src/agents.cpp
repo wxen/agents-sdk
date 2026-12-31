@@ -984,6 +984,72 @@ void account_coalesced(Transcript &t, const J &messages, const J &ids) {
     if (!remaining.empty()) reject("coalesced_call", "Unmatched or pending shared result");
 }
 
+// Only the host can certify an earlier read as shareable. A pending pair
+// cannot enter the ledger of resolved siblings. Instead, plan one dispatch
+// on the original, fully charged transcript. Never send both IDs to a
+// generic tool executor.
+bool one_more_read(const Transcript &t, const J &messages, const J &after) {
+    if (!after.is_string() || t.order.size() != 2 || t.pending.size() != 2 || messages.size() < 4)
+        return false;
+    auto plain = [](const J &m) {
+        if (m.at("role") != "assistant" || (!m.contains("calls") && !m.contains("tool_calls")))
+            return false;
+        if (!m.contains("content")) return m.size() == 2;
+        return m.size() == 3 && (m.at("content") == "" || m.at("content").is_null());
+    };
+    const size_t current = messages.size() - 1;
+    if (!plain(messages.back())) return false;
+    size_t prior = current - 1;
+    while (prior > t.turns.back() && field(messages[prior], "role") == "tool") --prior;
+    if (prior <= t.turns.back() || !plain(messages[prior]) || current - prior < 2 ||
+        current - prior > 3)
+        return false;
+    const auto &m = messages[prior];
+    const auto &previous = list(m, m.contains("calls") ? "calls" : "tool_calls", 128);
+    if (previous.size() + 1 != current - prior || previous.front().at("id") != after)
+        return false;
+    // Opt in only for a single string locator. Never infer that two
+    // numbers rounded by a decoder referred to the same record.
+    auto signature = [](const J &call) -> S {
+        const auto token = [](const S &s) {
+            return !s.empty() && s.size() <= 4096 && std::none_of(s.begin(), s.end(),
+                [](unsigned char c) { return c < 32 || c == 127; });
+        };
+        if (call.size() != 3 || !token(call.at("id").get_ref<const S &>())) return {};
+        const bool nested = call.contains("function");
+        const auto &f = nested ? call.at("function") : call;
+        if (nested && (!call.contains("type") || call.at("type") != "function" || f.size() != 2))
+            return {};
+        if (!f.contains("arguments") || !token(f.at("name").get_ref<const S &>())) return {};
+        const J *args = &f.at("arguments");
+        J parsed;
+        if (args->is_string()) {
+            const auto &raw = args->get_ref<const S &>();
+            if (raw.size() > 8192 || raw.find('\0') != S::npos) return {};
+            try {
+                parsed = parse(raw.data(), raw.size());
+            } catch (const Error &) { return {}; }
+              catch (const J::exception &) { return {}; }
+            args = &parsed;
+        }
+        if (!args->is_object() || args->size() != 1 || !token(args->begin().key()) ||
+            !args->front().is_string() || !token(args->front().get_ref<const S &>()))
+            return {};
+        return J::array({f.at("name"), args->dump()}).dump();
+    };
+    const auto ref = signature(previous.front());
+    if (ref.empty() || t.repeats.at(ref) != 3 ||
+        (previous.size() == 2 && signature(previous.back()) != ref))
+        return false;
+    const auto &first = previous.front();
+    const auto &name = (first.contains("function") ? first.at("function") : first).at("name");
+    for (size_t i = prior + 1; i < current; ++i)
+        if (messages[i].contains("name") && messages[i].at("name") != name) return false;
+    for (const auto &entry : t.repeats)
+        if (entry.first != ref && entry.second > 2) return false;
+    return signature(*t.pending.at(t.order[0])) == ref && signature(*t.pending.at(t.order[1])) == ref;
+}
+
 J advance(const J &j) {
     if (j.value("cancelled", false))
         return {{"action", "stop"}, {"reason", "cancelled"}, {"pending", J::array()}};
@@ -1005,6 +1071,11 @@ J advance(const J &j) {
                 reason = "repeat_limit";
                 break;
             }
+    if (reason == "repeat_limit" && repeat == 2 && j.contains("read_once_after") &&
+        one_more_read(t, messages, j.at("read_once_after")))
+        return {{"action", "read_once"}, {"reason", ""}, {"pending", J::array()},
+                {"read_id", t.order[0]}, {"sibling_id", t.order[1]},
+                {"rounds", t.rounds}, {"calls", t.calls}};
     if (!reason.empty())
         action = "stop";
     else if (!t.pending.empty()) {

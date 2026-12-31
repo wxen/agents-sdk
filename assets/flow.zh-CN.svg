@@ -18,7 +18,7 @@
 <g stroke="#146351" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(40 36) scale(.73)"><circle cx="6" cy="22" r="5"/><circle cx="38" cy="6" r="5"/><circle cx="38" cy="38" r="5"/><path d="M11 22h3q8 0 8-8t8-8h3M14 22q8 0 8 8t8 8h3"/></g>
 <text x="306" y="57" text-anchor="end" fill="#146351" font-size="18" font-weight="600">02</text>
 <text x="27" y="123" font-size="24" font-weight="700">处理工具调用</text>
-<text x="27" y="159" font-size="17" fill="#4a5663">让每次调用与结果一一对应</text>
+<text x="27" y="159" font-size="17" fill="#4a5663">每次调用都有独立回执</text>
 </g>
 <path d="M781 199h21m-8-8 8 8-8 8" fill="none" stroke="#146351" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
 <g transform="translate(816 102)">

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Offer a [single new read](docs/integration.md#one-fresh-read-for-two-new-proposals) for two identical proposals immediately following an eligible observation. The host opts in with the earlier call ID. The default repeat limit and the C ABI are unchanged.
+
 - Mark [earlier turns that must stay whole](docs/integration.md#keep-an-earlier-turn-whole) with `whole_turn_indices` during preparation. Omitted attachments can no longer supply stale automatic excerpts when the host marks them.
 
 - Account for successful same-batch reads with the optional [host execution ledger](docs/integration.md#account-for-a-shared-read). A follow-up can get a fresh observation while every proposal still uses its call allowance.

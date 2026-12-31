@@ -12,6 +12,8 @@ Use [turn planning](docs/integration.md#turn-planning) to suggest a main reply o
 
 [Identical notes](docs/integration.md#ranking-and-exact-duplicates) count once. A pin or matching label can decide which eligible source is used. Both retrieval and chat preparation return that source ID. Adding a weaker copy leaves tied notes in the same order.
 
+[Repeated reads](docs/integration.md#one-fresh-read-for-two-new-proposals) can get a fresh observation even when the next message asks twice. The host opts in and checks both call IDs before dispatch.
+
 ![Prepare relevant context, resolve tools and produce a reply](assets/flow.en.svg)
 
 ## Prepare the next turn

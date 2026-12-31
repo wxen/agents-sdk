@@ -82,7 +82,7 @@ Omit the field or pass an empty array to retain the default behavior. Provide at
 
 ## Advance the loop
 
-Call `{"op":"advance","messages":[...],"round_limit":8,"call_limit":24}` with the unmodified transcript after any message. `action` is `model` (ready for a request), `tools` (resolve `pending` first), `done` (assistant text), or `stop` (cancellation, budget or repeated calls). `pending` contains original assistant call objects with no matching tool reply. Validate and authorize each call through the host before executing it. Keep outstanding IDs unique, append exactly one tool result per ID, and call again. `cancelled:true` stops scheduling. A stopped call is never automatically retried. Persist an execution ledger across process crashes, especially for side effects.
+By default, call `{"op":"advance","messages":[...],"round_limit":8,"call_limit":24}` with the unmodified transcript after any message. `action` is `model` (ready for a request), `tools` (resolve `pending` first), `done` (assistant text), or `stop` (cancellation, budget or repeated calls). `pending` contains original assistant call objects with no matching tool reply. Validate and authorize each call through the host before executing it. Keep outstanding IDs unique, append exactly one tool result per ID, and call again. `cancelled:true` stops scheduling. A stopped call is never automatically retried. Persist an execution ledger across process crashes, especially for side effects.
 
 ### Account for a shared read
 
@@ -91,6 +91,34 @@ The default repeat limit is two proposals with the same function and arguments i
 For example, a batch asks for the same timetable under IDs `a` and `b`. Both are answered. The host supplies `"coalesced_call_ids":["b"]`. If the next assistant message asks again under ID `c`, the repeat count is two and the proposal count is three. The host checks permissions and budget again and can obtain a fresh timetable. Another independent repetition still triggers the repeat limit.
 
 Use only the host's own execution ledger. Never infer sharing from a model field, a tool response or a repeated string. The SDK checks that every listed ID has a result and an earlier, resolved sibling in the same assistant message with matching name and JSON object arguments. A mismatch reports `coalesced_call`. IDs are unique, nonempty and at most 512 bytes. The array accepts at most 1,024 entries. The caller remains responsible for authorization, success, freshness and determining which operations are safe to share. All original proposals still count toward `call_limit`. Round accounting, pending work, cancellation and the transcript remain unchanged.
+
+### One fresh read for two new proposals
+
+Consider a timetable that changes after the model has seen it. The app read it once under ID `a`. The next assistant message requests the same operation under IDs `z` and `b`. With the default repeat limit of two, the whole new batch normally stops. The host may opt in to one fresh observation for that pair.
+
+Use this only for a verified read-only operation that can safely share one result. The host must have a complete successful observation of `a` from the immediately preceding batch on this recipient. Check that one more read and a matching answer fit the existing permission, context, time and request limits. Pass `read_once_after` at the top level of `advance` from the host ledger. Leave the transcript intact.
+
+```json
+{
+  "op": "advance",
+  "read_once_after": "a",
+  "messages": [
+    {"role": "user", "content": "Has the train time changed?"},
+    {"role": "assistant", "calls": [
+      {"id": "a", "name": "read", "arguments": {"ref": "p2"}}
+    ]},
+    {"role": "tool", "tool_call_id": "a", "content": "08:40"},
+    {"role": "assistant", "calls": [
+      {"id": "z", "name": "read", "arguments": {"ref": "p2"}},
+      {"id": "b", "name": "read", "arguments": {"ref": "p2"}}
+    ]}
+  ]
+}
+```
+
+A qualifying response has `action: "read_once"`, `read_id: "z"`, `sibling_id: "b"`, `pending: []`, `calls: 3` and `rounds: 2`. Handle this action explicitly. The generic tool queue stays empty. Reserve both IDs, recheck the operation and allow at most one fresh read for `z`. Respond separately to both IDs. On complete success, `z` receives the new result and `b` a short receipt stating it shared that result. Only then may `b` enter `coalesced_call_ids`. If the read fails or is partial, record what happened and mark `b` as skipped. Never dispatch `b` separately or substitute the earlier value for a new observation. On cancellation, stop. The SDK itself makes no request.
+
+The SDK checks the original IDs, order, all call and round charges and the default repeat bound. The preceding batch must have one resolved proposal, or that proposal and an identical sibling already credited by the host. Both assistant messages must consist of calls without other text. Two fresh, matching, unresolved IDs are required. Each call must have the same function and one string locator in an object, such as `{"ref":"p2"}`. Its key and value must each contain 1 to 4,096 UTF-8 bytes without ASCII control characters. An encoded argument string may use up to 8,192 bytes. A third independent repeat, a larger batch, a different function or argument, or an intervening message cannot qualify. A mismatched, omitted or unsupported option preserves the usual decision. Hosts must never accept this field from a model, server or stored tool content.
 
 ## Research workers
 
