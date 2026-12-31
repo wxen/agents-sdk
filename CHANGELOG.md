@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep equally ranked memories in the order of their selected source IDs. Adding a lower-priority copy can no longer displace a different source at the count or token limit. Compare integer revisions at full 64-bit precision so an older copy cannot override a newer correction or removal through rounding. [Ordering and revision rules](docs/integration.md#ranking-and-exact-duplicates)
+
 - Preserve an eligible pin or matching label when another memory has the same text. Return the selected source ID in retrieval and chat preparation. [Duplicate selection](docs/integration.md#ranking-and-exact-duplicates)
 
 - Add optional [links for web evidence](docs/integration.md#links-for-web-evidence) to stable decision instructions. Keep the original text when the host omits the option or the current menu has no eligible web function.

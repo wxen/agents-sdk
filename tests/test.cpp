@@ -1,5 +1,6 @@
 #include "vey/agents.h"
 #include <atomic>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -881,6 +882,87 @@ static void duplicate_source_priority() {
     }
 }
 
+// A rejected copy must not lend the selected source its earlier position.
+static void recall_winner_order() {
+    const J alias{{"id", "a"}, {"text", "north gate"}, {"kind", "note"}, {"updated", 91}};
+    const J peer{{"id", "b"}, {"text", "north code"}, {"kind", "note"}, {"tags", J::array({"Orchid"})}};
+    const J winner{{"id", "k"}, {"text", "north gate"}, {"kind", "document"}, {"scope", "here"},
+                   {"tags", J::array({"Orchid"})}};
+    for (const S query : {"Where is the Orchid gate code?", "orchid gate code"}) {
+        for (const int limit : {1, 2}) {
+            const J ids = limit == 1 ? J::array({"b"}) : J::array({"b", "k"});
+            const J records = limit == 1 ? J::array({peer}) : J::array({peer, winner});
+            J q{{"op", "retrieve"}, {"query", query}, {"scope", "here"}, {"memory_mode", "balanced"},
+                {"memory_limit", limit}, {"memories", J::array({winner, peer})}};
+            const auto before = call(q);
+            CHECK(before.at("used_memories") == ids);
+            CHECK(before.at("records") == records);
+            q["memories"].push_back(alias);
+            CHECK(call(q) == before);
+
+            q.erase("query");
+            q["op"] = "prepare";
+            q["messages"] = J::array({user(query)});
+            const auto plan = call(q);
+            CHECK(plan.at("used_memories") == ids);
+            J notes = J::array();
+            for (const auto &record : records) notes.push_back(record.at("text"));
+            const S context = J{{"memories", notes}}.dump();
+            CHECK(plan.at("messages") == J::array({user("Notes\n" + context + "\n\nRequest\n" + query)}));
+            q["memories"] = J::array({peer, winner});
+            CHECK(call(q) == plan);
+        }
+    }
+
+    // Room for two sources by count, but only one by context budget.
+    J q{{"op", "prepare"}, {"scope", "here"}, {"messages", J::array({user("orchid gate code")})},
+        {"memory_limit", 2}, {"budget", 1024}, {"memories", J::array({alias, winner, peer})}};
+    for (auto &r : q["memories"]) r["text"].get_ref<S &>() += " " + S(400, 'x');
+    const auto one = call(q);
+    CHECK(one.at("used_memories") == J::array({"b"}));
+    CHECK(one.at("estimated_tokens") <= 1024);
+    q["memories"].erase(0);
+    CHECK(call(q) == one);
+}
+
+static void current_revisions() {
+    constexpr auto base = 9007199254740992ULL;
+    const J retired{{"id", "k"}, {"scope", "old"}, {"text", "orchid retired"}, {"pinned", true}, {"updated", base}};
+    const J removed{{"id", "k"}, {"scope", "old"}, {"enabled", false}, {"updated", base + 1}};
+    const J moved{{"id", "k"}, {"scope", "new"}, {"text", "orchid moved"}, {"updated", base + 2}};
+    const J note{{"id", "b"}, {"text", "orchid code"}, {"updated", base}};
+    J q{{"op", "retrieve"}, {"query", "orchid"}, {"scope", "old"},
+        {"memories", J::array({removed, moved, retired, note})}};
+    CHECK(call(q).at("records") == J::array({note}));
+    q["scope"] = "new";
+    CHECK(call(q).at("records") == J::array({moved, note}));
+    q.erase("query");
+    q["op"] = "prepare";
+    q["messages"] = J::array({user("orchid")});
+    q["scope"] = "old";
+    const auto plan = call(q);
+    CHECK(plan.at("used_memories") == J::array({"b"}));
+    CHECK(plan.dump().find("retired") == S::npos && plan.dump().find("moved") == S::npos);
+    q["memories"] = J::array({note});
+    CHECK(call(q) == plan);
+
+    // Among equally relevant distinct bodies, the newer revision precedes the ID tie-break.
+    J revised = retired;
+    revised.update({{"text", "orchid valid"}, {"updated", base + 1}, {"pinned", false}});
+    q["memories"] = J::array({revised, retired, note});
+    CHECK(call(q).at("used_memories") == J::array({"k", "b"}));
+    q["op"] = "retrieve";
+    q["query"] = "orchid";
+    CHECK(call(q).at("records") == J::array({revised, note}));
+    for (const auto &pair : J::array({{-9007199254740993LL, -9007199254740992LL},
+                                      {-1, -0.5}, {-0.25, 0}, {1, 1.25}, {UINT64_MAX - 1, UINT64_MAX}})) {
+        q["memories"] = J::array({removed, retired});
+        q["memories"][0]["updated"] = pair[1];
+        q["memories"][1]["updated"] = pair[0];
+        CHECK(call(q).at("records").empty());
+    }
+}
+
 static void lookup_stability() {
     for (const std::string query : {"evening train", "夜间列车", "夜行列車"}) {
         std::string base = query + " " + query;
@@ -915,6 +997,8 @@ static void lookup_stability() {
 int main() {
     lookup_stability();
     duplicate_source_priority();
+    recall_winner_order();
+    current_revisions();
     sustained_contract();
     conversation_contract();
     json_boundaries();

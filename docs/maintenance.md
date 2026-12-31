@@ -38,6 +38,10 @@ ctest --test-dir build-san --output-on-failure
 A consumer with a vendored JSON header can add `-DVEY_JSON_INCLUDE_DIR=/path/to/include`. Use the same dependency version in the SDK and application. The tested header was nlohmann/json 3.12.0.
 Run `python3 tests/stress.py build-san/vey_agents_cli` to exercise 2,200 additional bounded malformed-input cases.
 
+## Checking a tied memory result
+
+On 2026-12-31 UTC, revision `630945a` selected a different note after the host added a weaker copy of an existing source. Reproduce with `recall_winner_order` in [the contract suite](../tests/test.cpp). Compare a one-slot lookup, a two-slot lookup and a two-slot request with room for just one body. Check the selected IDs, complete records and prepared message. Then run `current_revisions` with a newer disabled revision before a pinned older copy. Verify the host removes revoked records when changing scope, including any cached shortlist or prepared request.
+
 ## Continuous integration
 
 [Native contracts](../.github/workflows/ci.yml) runs on push to `main`, on pull requests and on manual dispatch. The jobs use GitHub-hosted Ubuntu, macOS and Windows runners with read-only repository access. Checkout credentials are not persisted. Only dependency preparation needs public downloads. All test cases are synthetic.

@@ -13,6 +13,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -590,10 +591,33 @@ S retrieval_text(const J &request, const S &original) {
     return copy;
 }
 
+// Rank the parsed numeric value without narrowing a 64-bit revision to
+// binary64. Negative integral parts sort in unsigned order within their own
+// band. Truncation leaves fractions around zero ordered with the zero key.
+using Revision = std::tuple<int, uint64_t, double>;
+
+Revision revision(const J &record) {
+    const auto it = record.find("updated");
+    if (it == record.end()) return {};
+    if (it->is_number_unsigned()) return {0, it->get<uint64_t>(), 0.};
+    if (it->is_number_integer()) {
+        const auto value = it->get<int64_t>();
+        return {value < 0 ? -1 : 0, static_cast<uint64_t>(value), 0.};
+    }
+    const auto value = it->get<double>();
+    // Outlying finite floats stay comparable without an out-of-range cast.
+    if (value < -0x1p63) return {-2, 0, value};
+    if (value >= 0x1p64) return {1, 0, value};
+    double whole;
+    const auto fraction = std::modf(value, &whole);
+    if (whole < 0) return {-1, static_cast<uint64_t>(static_cast<int64_t>(whole)), fraction};
+    return {0, static_cast<uint64_t>(whole), fraction};
+}
+
 struct Ranked {
     const J *record;
     double score;
-    double updated;
+    Revision updated;
     bool pinned;
     size_t evidence;
 };
@@ -638,7 +662,7 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         if (!group.empty() && group != scope) continue;
         if (key.empty() || key.size() > 256) reject("record", "Invalid record ID");
         auto &p = current[key];
-        if (!p || p->value("updated", 0.0) <= r.value("updated", 0.0)) p = &r;
+        if (!p || revision(*p) <= revision(r)) p = &r;
     }
     const auto clipped = clip(query, 4096);
     const auto date = relative_day(clipped);
@@ -682,11 +706,13 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         size_t length;
         bool tag_match;
         bool pinned;
+        size_t order;
     };
     std::vector<Evidence> rows;
     // Records belong to the immutable input and outlive this deduplication set.
     std::map<std::string_view, size_t> by_text;
     const bool memories = std::string_view(source) == "memories";
+    size_t order = 0;
     for (auto &entry : current) {
         const auto *record = entry.second;
         if (!record->value("enabled", true)) continue;
@@ -744,7 +770,9 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         Terms hits;
         for (const auto &word : words)
             if (q.count(word)) hits.insert(word);
-        Evidence candidate{record, std::move(hits), words.size(), tag_match, pinned};
+        // The map visits IDs in order. A replacement keeps its own tie-break
+        // even when it reuses the storage of an earlier, weaker copy.
+        Evidence candidate{record, std::move(hits), words.size(), tag_match, pinned, order++};
         if (fresh) rows.push_back(std::move(candidate));
         else rows[place->second] = std::move(candidate);
     }
@@ -772,12 +800,13 @@ std::vector<Ranked> rank_records(const J &j, const S &query, const char *source,
         for (const auto &word : row.hits)
             score += std::log1p((rows.size() + 0.5) / (frequency[word] + 0.5));
         score *= (1.0 + 0.5 * row.tag_match) / std::sqrt(1.0 + row.length / 30.0);
-        ranked.push_back({row.record, score, row.record->value("updated", 0.0), pinned, i});
+        ranked.push_back({row.record, score, revision(*row.record), pinned, i});
     }
-    std::stable_sort(ranked.begin(), ranked.end(), [](const Ranked &a, const Ranked &b) {
+    std::sort(ranked.begin(), ranked.end(), [&rows](const Ranked &a, const Ranked &b) {
         if (a.pinned != b.pinned) return a.pinned;
         if (a.score != b.score) return a.score > b.score;
-        return a.updated > b.updated;
+        if (a.updated != b.updated) return a.updated > b.updated;
+        return rows[a.evidence].order < rows[b.evidence].order;
     });
     if (policy != "broad") {
         double best = 0;

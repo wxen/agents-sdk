@@ -9,7 +9,7 @@
 <g stroke="#146351" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="translate(40 36) scale(.73)"><rect x="1" y="1" width="35" height="28" rx="6"/><path d="m9 10h19M9 18h10M10 37h25q9 0 9-9V10"/></g>
 <text x="306" y="57" text-anchor="end" fill="#146351" font-size="18" font-weight="600">01</text>
 <text x="27" y="123" font-size="24" font-weight="700">选择上下文</text>
-<text x="27" y="159" font-size="17" fill="#4a5663">筛选笔记，优先保留置顶项</text>
+<text x="27" y="159" font-size="17" fill="#4a5663">笔记去重后优先保留置顶项</text>
 </g>
 <path d="M397 199h21m-8-8 8 8-8 8" fill="none" stroke="#146351" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5"/>
 <g transform="translate(432 102)">
