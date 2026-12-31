@@ -1205,6 +1205,19 @@ J prepare(const J &j) {
     const auto &messages = list(j, "messages", 32768);
     auto t = resolved(messages);
     const size_t active = t.turns.back(), first = t.turns.front();
+    // The host marks earlier user turns in this exact input array. Validate
+    // even when the entire history fits or a checkpoint replaces excerpts.
+    const auto &whole = list(j, "whole_turn_indices", 32768);
+    std::vector<bool> protected_turn(whole.empty() ? 0 : active);
+    for (const auto &value : whole) {
+        if (!value.is_number_integer() || value < 0 || value.get<uint64_t>() >= active)
+            reject("whole_turn_index", "Expected an earlier user message index");
+        const auto index = value.get<size_t>();
+        if (messages[index].at("role") != "user" || protected_turn[index])
+            reject("whole_turn_index", "Expected a distinct earlier user message index");
+        protected_turn[index] = true;
+    }
+    auto excerptable = [&](size_t i) { return protected_turn.empty() || !protected_turn[i]; };
     const size_t budget = bounded(j, "budget", 8192, 128, 4000000);
     const auto query = content(messages[active]);
     const auto lookup = retrieval_text(j, query);
@@ -1257,13 +1270,15 @@ J prepare(const J &j) {
             insert("earlier_summary", clip(checkpoint, 4096), std::min(available, cost + budget / 6));
         } else if (first < active) {
             // A user-visible anchor and at most one matching earlier user turn.
-            const auto opening = content(messages[first]);
-            if (!opening.empty())
-                insert("earlier_request", clip(opening, 480), std::min(available, cost + budget / 10));
+            if (excerptable(first)) {
+                const auto opening = content(messages[first]);
+                if (!opening.empty())
+                    insert("earlier_request", clip(opening, 480), std::min(available, cost + budget / 10));
+            }
             const auto q = terms(clip(lookup, 2048));
             size_t best = 0, overlap = 0;
             for (auto i : t.turns)
-                if (i > first && i < active) {
+                if (i > first && i < active && excerptable(i)) {
                     size_t score = 0;
                     for (auto &term : terms(clip(content(messages[i]), 2048)))
                         score += q.count(term);

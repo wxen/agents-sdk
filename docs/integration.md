@@ -72,6 +72,14 @@ Use `reply.system` as the provider's system text, `reply.messages` as its ordere
 - Use `memory_mode:"precise"` on low effort, `"balanced"` on other levels, or override either with `"broad"` for wider retrieval. The narrower modes rank matching terms, ignore mismatched explicit relative days and filter weak matches. Relative dates refer to the note text. The host must expire stale records and normalize dates before retrieval.
 - Optional `checkpoint` text is a short user-visible summary of older turns. Keep the full immutable originals available for recovery. When the active turn and system prompt exceed the budget the SDK returns `context_overflow`. Increase the budget or bound verbose tool outputs at ingestion.
 
+### Keep an earlier turn whole
+
+For an attachment whose later lines can supersede its opening, pass `"whole_turn_indices":[0,2]` on `prepare` if the first and third messages are earlier user messages. Every index is zero-based in this request's original `messages` array, counting system, developer, assistant and tool entries. Recompute the indices whenever the host filters or slices history. Never accept these positions from message content.
+
+The SDK keeps a marked turn and its tool transactions intact when they fit. If omitted, the turn cannot supply an automatic opening or related excerpt. `omitted_messages` retains its usual meaning. The field leaves routing, separately supplied memories and a host-provided `checkpoint` unchanged. The host is responsible for the contents of those inputs.
+
+Omit the field or pass an empty array to retain the default behavior. Provide at most 32,768 distinct integers in any order. An index outside the array, at or after the active user turn, repeated, nonintegral or pointing to a different role returns `whole_turn_index`. A malformed or oversized list returns `list`. The SDK validates indices even when no compression is needed. Positions alone cannot detect a different valid user message at the same index.
+
 ## Advance the loop
 
 Call `{"op":"advance","messages":[...],"round_limit":8,"call_limit":24}` with the unmodified transcript after any message. `action` is `model` (ready for a request), `tools` (resolve `pending` first), `done` (assistant text), or `stop` (cancellation, budget or repeated calls). `pending` contains original assistant call objects with no matching tool reply. Validate and authorize each call through the host before executing it. Keep outstanding IDs unique, append exactly one tool result per ID, and call again. `cancelled:true` stops scheduling. A stopped call is never automatically retried. Persist an execution ledger across process crashes, especially for side effects.

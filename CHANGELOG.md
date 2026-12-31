@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Mark [earlier turns that must stay whole](docs/integration.md#keep-an-earlier-turn-whole) with `whole_turn_indices` during preparation. Omitted attachments can no longer supply stale automatic excerpts when the host marks them.
+
 - Account for successful same-batch reads with the optional [host execution ledger](docs/integration.md#account-for-a-shared-read). A follow-up can get a fresh observation while every proposal still uses its call allowance.
 - Keep equally ranked memories in the order of their selected source IDs. Adding a lower-priority copy can no longer displace a different source at the count or token limit. Compare integer revisions at full 64-bit precision so an older copy cannot override a newer correction or removal through rounding. [Ordering and revision rules](docs/integration.md#ranking-and-exact-duplicates)
 

@@ -519,6 +519,58 @@ static void compression() {
     CHECK(exact["omitted_messages"] == 0 && exact["messages"] == history);
 }
 
+static void whole_turns() {
+    const auto calls = J::parse(R"({"role":"assistant","calls":[{"id":"a","name":"lookup","arguments":{}}]})");
+    const J result{{"role", "tool"}, {"tool_call_id", "a"}, {"content", "done"}};
+    const auto opening = user("OLD_FIRST " + S(15000, 'a') + " new revision");
+    const auto related = user("Orchid allocation OLD_SECOND " + S(15000, 'b') + " revised terms");
+    const auto follow = user("Which orchid allocation applies?");
+    const auto history = J::array({J{{"role", "system"}, {"content", "Use metric."}},
+                                   J{{"role", "developer"}, {"content", "Be concise."}},
+                                   opening, calls, result, assistant("Observed."), related,
+                                   assistant("Done."), follow, calls, result});
+    J q{{"op", "prepare"}, {"messages", history}, {"budget", 4096}};
+    const auto original = call(q);
+    CHECK(original.at("omitted_messages") == 6);
+    CHECK(original.at("messages").dump().find("OLD_FIRST") != S::npos);
+    CHECK(original.at("messages").dump().find("OLD_SECOND") != S::npos);
+    q["whole_turn_indices"] = J::array();
+    CHECK(call(q) == original);
+    for (int index : {2, 6}) {
+        q["whole_turn_indices"] = J::array({index});
+        const auto answer = call(q);
+        CHECK(answer.at("omitted_messages") == 6);
+        const auto text = answer.at("messages").dump();
+        CHECK((text.find("OLD_FIRST") == S::npos) == (index == 2));
+        CHECK((text.find("OLD_SECOND") == S::npos) == (index == 6));
+    }
+    q["whole_turn_indices"] = J::array({6, 2});
+    const auto protected_reply = call(q);
+    CHECK(protected_reply.at("messages") == J::array({history[0], history[1], follow, calls, result}));
+    CHECK(protected_reply.at("notes") == J::array({"older_turns_omitted"}));
+    CHECK(protected_reply.at("omitted_messages") == 6);
+    CHECK(call({{"op", "advance"}, {"messages", protected_reply.at("messages")}}).at("action") == "model");
+    q["checkpoint"] = "A reviewed summary.";
+    auto plain = q;
+    plain.erase("whole_turn_indices");
+    CHECK(call(q) == call(plain));
+    q["budget"] = 24000;
+    CHECK(call(q).at("messages") == history);
+    for (const auto &bad : J::array({-1, 0, 1, 3, 4, 5, 7, 8, 9, 10, 11, 2.5, "2", false, nullptr, UINT64_MAX})) {
+        q["whole_turn_indices"] = J::array({bad});
+        error(q, "whole_turn_index");
+    }
+    q["whole_turn_indices"] = J::array({2, 2});
+    error(q, "whole_turn_index");
+    q["whole_turn_indices"] = nullptr;
+    error(q, "list");
+    q["whole_turn_indices"] = J::array({6});
+    q["messages"].erase(q["messages"].begin() + 2, q["messages"].begin() + 6);
+    error(q, "whole_turn_index"); // An index from a longer transcript cannot survive a slice.
+    q["messages"].erase(q["messages"].end() - 1);
+    error(q, "unresolved_tool");
+}
+
 static void reporting_and_research() {
     J q = J::parse(R"({"op":"progress","locale":"zh-Hans","events":[
       {"type":"result","summary":"找到了两个价格。","arguments":"PRIVATE"},
@@ -1088,6 +1140,7 @@ int main() {
     tool_transactions();
     coalesced_reads();
     compression();
+    whole_turns();
     reporting_and_research();
     std::vector<std::thread> threads;
     for (int i = 0; i < 6; ++i)
