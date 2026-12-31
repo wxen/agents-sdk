@@ -880,7 +880,7 @@ struct Transcript {
     size_t rounds = 0, calls = 0;
 };
 
-S fingerprint(const J &call) {
+S fingerprint(const J &call, bool *objectArgs = nullptr) {
     const auto &f = call.contains("function") ? call.at("function") : call;
     if (!f.is_object() || field(f, "name").empty()) reject("call", "Missing tool name");
     auto it = f.find("arguments");
@@ -889,11 +889,15 @@ S fingerprint(const J &call) {
         if (it->is_string()) {
             args = it->get<S>();
             try {
-                args = parse(args.data(), args.size()).dump();
+                const auto parsed = parse(args.data(), args.size());
+                if (objectArgs) *objectArgs = parsed.is_object();
+                args = parsed.dump();
             } catch (...) { /* Preserve malformed text for repetition detection. */
             }
-        } else
+        } else {
+            if (objectArgs) *objectArgs = it->is_object();
             args = it->dump();
+        }
     }
     return J::array({f.at("name"), args}).dump();
 }
@@ -944,11 +948,48 @@ Transcript inspect(const J &messages) {
     return t;
 }
 
+// The host can account for a read it actually shared between sibling
+// proposals. Keep all original call IDs and every call/round charge. No
+// message content, tool output or provider flag can opt a call into this.
+void account_coalesced(Transcript &t, const J &messages, const J &ids) {
+    if (ids.empty()) return;
+    std::set<S> remaining;
+    for (const auto &id : ids) {
+        if (!id.is_string() || id.get_ref<const S &>().empty() || id.get_ref<const S &>().size() > 512 ||
+            !remaining.insert(id.get_ref<const S &>()).second)
+            reject("coalesced_call", "Expected unique call IDs");
+    }
+    // inspect() has already matched tool outputs, validated all IDs and
+    // rejected any incomplete nonterminal batch. A new user resets scope.
+    for (size_t i = t.turns.back() + 1; i < messages.size() && !remaining.empty(); ++i) {
+        const auto &m = messages[i];
+        if (field(m, "role") != "assistant") continue;
+        const auto it = m.find(m.contains("calls") ? "calls" : "tool_calls");
+        if (it == m.end() || it->is_null()) continue;
+        std::set<S> originals;
+        for (const auto &call : *it) {
+            const auto id = field(call, "id");
+            if (t.pending.count(id)) continue;
+            bool objectArgs = false;
+            auto fp = fingerprint(call, &objectArgs);
+            if (!objectArgs) continue;
+            if (!remaining.erase(id)) {
+                originals.insert(std::move(fp));
+                continue;
+            }
+            if (!originals.count(fp)) reject("coalesced_call", "Expected an earlier resolved sibling");
+            --t.repeats.at(fp);
+        }
+    }
+    if (!remaining.empty()) reject("coalesced_call", "Unmatched or pending shared result");
+}
+
 J advance(const J &j) {
     if (j.value("cancelled", false))
         return {{"action", "stop"}, {"reason", "cancelled"}, {"pending", J::array()}};
     const auto &messages = list(j, "messages", 32768);
-    const auto t = inspect(messages);
+    auto t = inspect(messages);
+    account_coalesced(t, messages, list(j, "coalesced_call_ids", 1024));
     const size_t rounds = bounded(j, "round_limit", 8, 1, 256);
     const size_t calls = bounded(j, "call_limit", 24, 1, 1024);
     const size_t repeat = bounded(j, "repeat_limit", 2, 1, 64);

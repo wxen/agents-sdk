@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Account for successful same-batch reads with the optional [host execution ledger](docs/integration.md#account-for-a-shared-read). A follow-up can get a fresh observation while every proposal still uses its call allowance.
 - Keep equally ranked memories in the order of their selected source IDs. Adding a lower-priority copy can no longer displace a different source at the count or token limit. Compare integer revisions at full 64-bit precision so an older copy cannot override a newer correction or removal through rounding. [Ordering and revision rules](docs/integration.md#ranking-and-exact-duplicates)
 
 - Preserve an eligible pin or matching label when another memory has the same text. Return the selected source ID in retrieval and chat preparation. [Duplicate selection](docs/integration.md#ranking-and-exact-duplicates)

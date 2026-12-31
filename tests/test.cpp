@@ -413,6 +413,80 @@ static void tool_transactions() {
     error({{"op", "advance"}, {"messages", transcript}}, "call_id");
 }
 
+static void coalesced_reads() {
+    // The model sees both receipts. The next assistant may want fresh data.
+    const J siblings = J::parse(R"({"role":"assistant","tool_calls":[
+        {"id":"a","function":{"name":"read","arguments":"{\"page\":1,\"lang\":\"ja\"}"}},
+        {"id":"b","function":{"name":"read","arguments":{"lang":"ja","page":1}}}
+    ]})");
+    auto reply = [](const S &id) -> J { return {{"role","tool"},{"tool_call_id",id},{"content","Observed"}}; };
+    auto again = [](const S &id) -> J {
+        const J request{{"name","read"},{"id",id},{"arguments",{{"lang","ja"},{"page",1}}}};
+        return {{"role","assistant"},{"calls",J::array({request})}};
+    };
+    J q{{"op","advance"},{"messages",J::array({user("Compare now"),siblings,reply("b"),reply("a"),again("c")})}};
+    CHECK(call(q).at("reason") == "repeat_limit");
+    q["coalesced_call_ids"]=J::array({"b"});
+    const auto accepted = call(q);
+    CHECK(accepted.at("action")=="tools" && accepted.at("pending")==again("c").at("calls"));
+    CHECK(accepted.at("rounds")==2 && accepted.at("calls")==3);
+    auto tightened=q;
+    tightened["call_limit"]=2;
+    CHECK(call(tightened).at("reason")=="call_limit");
+    tightened=q;
+    tightened["round_limit"]=1;
+    CHECK(call(tightened).at("reason")=="round_limit");
+    tightened=q;
+    tightened["repeat_limit"]=1;
+    CHECK(call(tightened).at("reason")=="repeat_limit");
+    for (const auto &ids: {J::array({"c"}),J::array({"a"}),J::array({"a","b"}),J::array({"b","b"}),
+          J::array({"missing"}),J::array({3}),J::array({""}),J::array({S(513,'x')})}) {
+        auto invalid=q;
+        invalid["coalesced_call_ids"]=ids;
+        error(invalid,"coalesced_call");
+    }
+    auto wrong=q;
+    wrong["coalesced_call_ids"]=true;
+    error(wrong,"list");
+    wrong["cancelled"]=true;
+    CHECK(call(wrong).at("reason")=="cancelled");
+    for (const auto &partial:{J::array({user("Go"),siblings}),J::array({user("Go"),siblings,reply("a")}),
+              J::array({user("Go"),siblings,reply("b")})}) {
+        auto trial=q;
+        trial["messages"]=partial;
+        error(trial,"coalesced_call");
+    }
+    auto &m=q["messages"];
+    m.push_back(reply("c"));
+    m.push_back(again("d"));
+    CHECK(call(q).at("reason")=="repeat_limit"); // Third independent read still stops.
+    auto cross=q;
+    cross["coalesced_call_ids"]=J::array({"c"});
+    error(cross,"coalesced_call");
+    for (const auto &malformed: {J("not json"),J("[]"),J(nullptr)}) {
+        auto trial=q;
+        for (auto &c:trial["messages"][1]["tool_calls"]) c["function"]["arguments"]=malformed;
+        error(trial,"coalesced_call");
+    }
+    auto different=q;
+    different["messages"][1]["tool_calls"][1]["function"]["arguments"]["page"]=2;
+    error(different,"coalesced_call");
+    different=q;
+    different["messages"][1]["tool_calls"][1]["function"]["name"]="lookup";
+    error(different,"coalesced_call");
+    m.push_back(reply("d"));
+    m.push_back(user("New turn"));
+    error(q,"coalesced_call");
+    q["coalesced_call_ids"]=J::array();
+    CHECK(call(q).at("calls")==0);
+    m.push_back(again("a"));
+    m.push_back(reply("a"));
+    m.push_back(again("b"));
+    m.push_back(reply("b"));
+    q["coalesced_call_ids"]=J::array({"b"});
+    error(q,"coalesced_call"); // The previous user cannot supply a matching sibling.
+}
+
 static void compression() {
     J history = J::array({{{"role", "system"}, {"content", "Use mm."}},
                           user("We need red railings."),
@@ -1012,6 +1086,7 @@ int main() {
     boundary();
     prepare_and_memory();
     tool_transactions();
+    coalesced_reads();
     compression();
     reporting_and_research();
     std::vector<std::thread> threads;
